@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
@@ -32,9 +33,10 @@ public final class NeoForgeRuntime implements AutoCloseable {
         this.delegate = delegate;
     }
 
-    static NeoForgeRuntime start(MinecraftServer server, ModConfig config) throws IOException, SQLException {
+    static NeoForgeRuntime start(MinecraftServer server, ModConfig config, Path configDir)
+            throws IOException, SQLException {
         return new NeoForgeRuntime(server, GatehouseRuntime.start(config, new NeoForgeVanillaWhitelistAdapter(server),
-                request -> NeoForgeStaff.announce(server, request)));
+                request -> NeoForgeStaff.announce(server, request), configDir.resolve("config.json")));
     }
 
     static NeoForgeRuntime degraded(MinecraftServer server, ModConfig config) {

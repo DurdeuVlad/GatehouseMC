@@ -94,7 +94,7 @@ public final class GatehouseMod implements ModInitializer {
         try {
             config = ConfigLoader.loadOrDefault(configDir);
             Messages.load(config.language());
-            FabricRuntime started = FabricRuntime.start(server, config);
+            FabricRuntime started = FabricRuntime.start(server, config, configDir);
             started.setReloadHandler(GatehouseMod::reloadAsync);
             synchronized (RUNTIME_LOCK) {
                 if (STOPPING.get() || runtime != null) {
@@ -151,7 +151,7 @@ public final class GatehouseMod implements ModInitializer {
                 FabricRuntime current;
                 synchronized (RUNTIME_LOCK) {
                     current = runtime;
-                    if (current == null || current.degraded()) {
+                    if (current == null) {
                         result.complete(AdminCommandResult.error(AdminCommandResultCode.UNAVAILABLE,
                                 "Gatehouse runtime is unavailable; reload cannot start."));
                         return;
@@ -162,13 +162,14 @@ public final class GatehouseMod implements ModInitializer {
                 boolean installed = false;
                 try {
                     ModConfig next = ConfigLoader.loadOrDefault(configDir);
-                    if (!samePath(current.config().database().path(), next.database().path())) {
+                    if (current.repository() != null
+                            && !samePath(current.config().database().path(), next.database().path())) {
                         LOGGER.warn("Config reload rejected: database.path changes require a server restart");
                         result.complete(AdminCommandResult.error(AdminCommandResultCode.INVALID_ARGUMENT,
                                 "database.path changes require a server restart"));
                         return;
                     }
-                    started = FabricRuntime.start(current.server(), next);
+                    started = FabricRuntime.start(current.server(), next, configDir);
                     started.setReloadHandler(GatehouseMod::reloadAsync);
                     synchronized (RUNTIME_LOCK) {
                         if (STOPPING.get()) {
@@ -189,14 +190,16 @@ public final class GatehouseMod implements ModInitializer {
                     current.closeAndAwait();
                     LOGGER.info("GatehouseMC configuration reloaded: {}", next.redactedSummary());
                     result.complete(AdminCommandResult.success("Gatehouse configuration reloaded."));
-                } catch (Exception error) {
+                } catch (Exception | LinkageError error) {
                     // Transactional reload: a failed candidate must never replace a
                     // working runtime with a degraded one.
                     if (started != null && !installed) started.close();
                     Messages.load(current.config().language());
                     LOGGER.error("Config reload failed; keeping the current GatehouseMC runtime", error);
                     result.complete(AdminCommandResult.error(AdminCommandResultCode.FAILED,
-                            "Config reload failed; the current runtime was kept."));
+                            error instanceof IllegalArgumentException
+                                    ? "Reload failed, nothing was changed: " + error.getMessage()
+                                    : "Reload failed, nothing was changed. The server log has the details."));
                 }
             } finally {
                 RELOADING.set(false);

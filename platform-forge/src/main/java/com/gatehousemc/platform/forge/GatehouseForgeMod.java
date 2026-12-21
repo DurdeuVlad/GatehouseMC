@@ -67,7 +67,7 @@ public final class GatehouseForgeMod {
         try {
             config = ConfigLoader.loadOrDefault(configDir);
             Messages.load(config.language());
-            ForgeRuntime started = ForgeRuntime.start(server, config);
+            ForgeRuntime started = ForgeRuntime.start(server, config, configDir);
             started.setReloadHandler(GatehouseForgeMod::reloadAsync);
             synchronized (RUNTIME_LOCK) {
                 if (STOPPING.get() || runtime != null) {
@@ -134,7 +134,7 @@ public final class GatehouseForgeMod {
                 ForgeRuntime current;
                 synchronized (RUNTIME_LOCK) {
                     current = runtime;
-                    if (current == null || current.degraded()) {
+                    if (current == null) {
                         result.complete(AdminCommandResult.error(AdminCommandResultCode.UNAVAILABLE,
                                 "Gatehouse runtime is unavailable; reload cannot start."));
                         return;
@@ -145,13 +145,14 @@ public final class GatehouseForgeMod {
                 boolean installed = false;
                 try {
                     ModConfig next = ConfigLoader.loadOrDefault(configDir);
-                    if (!samePath(current.config().database().path(), next.database().path())) {
+                    if (current.repository() != null
+                            && !samePath(current.config().database().path(), next.database().path())) {
                         LOGGER.warn("Config reload rejected: database.path changes require a server restart");
                         result.complete(AdminCommandResult.error(AdminCommandResultCode.INVALID_ARGUMENT,
                                 "database.path changes require a server restart"));
                         return;
                     }
-                    started = ForgeRuntime.start(current.server(), next);
+                    started = ForgeRuntime.start(current.server(), next, configDir);
                     started.setReloadHandler(GatehouseForgeMod::reloadAsync);
                     synchronized (RUNTIME_LOCK) {
                         if (STOPPING.get()) {
@@ -172,12 +173,14 @@ public final class GatehouseForgeMod {
                     current.closeAndAwait();
                     LOGGER.info("GatehouseMC configuration reloaded: {}", next.redactedSummary());
                     result.complete(AdminCommandResult.success("Gatehouse configuration reloaded."));
-                } catch (Exception error) {
+                } catch (Exception | LinkageError error) {
                     if (started != null && !installed) started.close();
                     Messages.load(current.config().language());
                     LOGGER.error("Config reload failed; keeping the current GatehouseMC runtime", error);
                     result.complete(AdminCommandResult.error(AdminCommandResultCode.FAILED,
-                            "Config reload failed; the current runtime was kept."));
+                            error instanceof IllegalArgumentException
+                                    ? "Reload failed, nothing was changed: " + error.getMessage()
+                                    : "Reload failed, nothing was changed. The server log has the details."));
                 }
             } finally {
                 RELOADING.set(false);

@@ -1,5 +1,6 @@
 package com.gatehousemc.application.admin;
 
+import com.gatehousemc.application.GatehouseStatusService;
 import com.gatehousemc.port.ApprovalInterface;
 
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.function.Supplier;
 public final class ProviderRuntimeControl implements RuntimeControlPort {
     private final List<ApprovalInterface> providers;
     private final AtomicReference<Supplier<CompletionStage<AdminCommandResult>>> reloadHandler = new AtomicReference<>();
+    private final AtomicReference<Supplier<GatehouseStatusService.Snapshot>> statusSource = new AtomicReference<>();
 
     public ProviderRuntimeControl(List<ApprovalInterface> providers) {
         this.providers = Objects.requireNonNull(providers, "providers");
@@ -22,6 +24,15 @@ public final class ProviderRuntimeControl implements RuntimeControlPort {
 
     public void setReloadHandler(Supplier<CompletionStage<AdminCommandResult>> handler) {
         reloadHandler.set(handler);
+    }
+
+    public void setStatus(Supplier<GatehouseStatusService.Snapshot> source) {
+        statusSource.set(source);
+    }
+
+    @Override
+    public Optional<GatehouseStatusService.Snapshot> status() {
+        return Optional.ofNullable(statusSource.get()).map(Supplier::get);
     }
 
     @Override

@@ -27,9 +27,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class GatehouseNeoForgeCommands {
+    private static final long RCON_WAIT_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+
     private GatehouseNeoForgeCommands() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
@@ -220,22 +224,34 @@ public final class GatehouseNeoForgeCommands {
     private static int execute(CommandContext<CommandSourceStack> context, Supplier<NeoForgeRuntime> supplier,
                                AdminCommand command) {
         NeoForgeRuntime runtime = supplier.get();
-        if (runtime == null || runtime.adminCommands() == null || runtime.commandExecutor() == null) {
-            return fail(context, Messages.get("command.not_available"));
-        }
         CommandSourceStack source = context.getSource();
         AdminCapability capability = NeoForgeStaff.capability(source);
         if (capability == null) return fail(context, Messages.get("provider.not_authorized"));
+        boolean ready = runtime != null && runtime.adminCommands() != null && runtime.commandExecutor() != null;
+        CompletionStage<AdminCommandResult> outcome;
+        if (ready) {
+            outcome = CompletableFuture.supplyAsync(() -> runtime.adminCommands()
+                    .execute(command, NeoForgeStaff.principal(source, capability)), runtime.commandExecutor())
+                    .thenCompose(Function.identity());
+        } else if (runtime != null && command.kind() == AdminCommand.Kind.RELOAD && capability == AdminCapability.MANAGE) {
+            // Startup failed, usually because of a typo in config.json. A reload is the way back.
+            outcome = GatehouseNeoForgeMod.reloadAsync();
+        } else {
+            return fail(context, Messages.get(runtime == null ? "command.not_available" : "command.start_failed"));
+        }
         boolean toPlayer = source.getEntity() instanceof ServerPlayer;
-        runtime.commandExecutor().execute(() -> runtime.adminCommands()
-                .execute(command, NeoForgeStaff.principal(source, capability))
-                .whenComplete((result, error) -> source.getServer().execute(() -> {
+        CompletableFuture<Void> answered = outcome.handle((result, error) -> CompletableFuture.runAsync(() -> {
                     if (error != null) source.sendFailure(Component.literal(Messages.get("command.decision_failed", safeMessage(error))));
                     else if (result.succeeded()) source.sendSuccess(() -> toPlayer
                             ? NeoForgeChat.component(StaffChat.result(result, capability))
                             : Component.literal(AdminResultRenderer.render(result)), false);
                     else source.sendFailure(Component.literal(result.message()));
-                })));
+                }, source.getServer())).thenCompose(Function.identity()).toCompletableFuture();
+        if (source.getTextName().equals("Rcon")) {
+            // An RCON client reads its answer as soon as this method returns.
+            long deadline = System.nanoTime() + RCON_WAIT_NANOS;
+            source.getServer().managedBlock(() -> answered.isDone() || System.nanoTime() - deadline > 0);
+        }
         return 1;
     }
 

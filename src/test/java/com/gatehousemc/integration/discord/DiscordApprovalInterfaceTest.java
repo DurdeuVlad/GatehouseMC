@@ -35,7 +35,7 @@ class DiscordApprovalInterfaceTest {
         assertEquals("channel1", ref.containerId());
         assertEquals("msg123", ref.messageId());
         assertTrue(transport.lastText.contains("TestPlayer"));
-        assertTrue(transport.lastText.contains("OFFLINE / UNAUTHENTICATED"));
+        assertTrue(transport.lastText.contains("offline mode, not verified"));
         assertEquals(requestId, transport.lastRequestId);
         assertEquals(RequestStatus.PENDING, transport.lastStatus);
     }

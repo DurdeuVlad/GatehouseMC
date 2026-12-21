@@ -1,3 +1,4 @@
+import hashlib
 import io
 import unittest
 import zipfile
@@ -13,7 +14,10 @@ def make_jar(entries):
     return buffer.getvalue()
 
 
-def make_neoforge_artifact(nested=None, outer_entries=None, include_sqlite=True):
+def make_artifact(extra=None, index=None):
+    library = make_jar({"org/sqlite/JDBC.class": b"class"})
+    if index is None:
+        index = f"{hashlib.sha256(library).hexdigest()} sqlite-jdbc.jar\n"
     entries = {
         "META-INF/neoforge.mods.toml": (
             'modId="gatehousemc"\n'
@@ -21,120 +25,41 @@ def make_neoforge_artifact(nested=None, outer_entries=None, include_sqlite=True)
             'versionRange="[1.21.1,1.21.2)"\n'
         ),
         "com/gatehousemc/platform/neoforge/GatehouseNeoForgeMod.class": b"class",
+        "META-INF/libraries/sqlite-jdbc.jar": library,
+        "META-INF/libraries/index.txt": index,
     }
-    if include_sqlite:
-        entries["org/sqlite/JDBC.class"] = b"class"
-    entries.update(outer_entries or {})
-    for name, content in (nested or {}).items():
-        entries[name] = make_jar(content)
-    return make_jar(entries)
+    entries.update(extra or {})
+    return zipfile.ZipFile(io.BytesIO(make_jar(entries)))
 
 
 class ArtifactValidatorTest(unittest.TestCase):
-    def test_neoforge_accepts_sqlite_in_outer_artifact(self):
-        artifact = make_neoforge_artifact(
-            nested={"META-INF/jarjar/example.jar": {"example/Library.class": b"class"}}
-        )
-        with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
+    def assert_rejected(self, **artifact):
+        with make_artifact(**artifact) as archive, self.assertRaises(SystemExit):
+            validate_artifact.validate_private_libraries(archive)
+
+    def test_accepts_private_libraries(self):
+        with make_artifact() as archive:
             validate_artifact.validate_neoforge(archive, "1.1.0", "1.21.1")
-            validate_artifact.validate_no_duplicate_packages(archive)
+            validate_artifact.validate_private_libraries(archive)
+            self.assertTrue(validate_artifact.contains_path(archive, "org/sqlite/JDBC.class"))
 
-    def test_grieflogger_compatibility_requires_jda_and_filename(self):
-        artifact = make_neoforge_artifact(
-            nested={
-                "META-INF/jarjar/JDA-6.5.0.jar": {
-                    "net/dv8tion/jda/api/JDA.class": b"class",
-                }
-            },
-            include_sqlite=False,
-        )
-        with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
-            archive.filename = "gatehousemc-neoforge-mc1.21.1-1.1.0-grieflogger-compat.jar"
-            validate_artifact.validate_neoforge(
-                archive, "1.1.0", "1.21.1", "grieflogger"
-            )
+    def test_accepts_the_shared_permissions_api(self):
+        with make_artifact(extra={"META-INF/jars/fabric-permissions-api-0.3.1.jar": b"mod"}) as archive:
+            validate_artifact.validate_private_libraries(archive)
 
-    def test_grieflogger_compatibility_rejects_outer_sqlite(self):
-        artifact = make_neoforge_artifact(
-            nested={
-                "META-INF/jarjar/JDA-6.5.0.jar": {
-                    "net/dv8tion/jda/api/JDA.class": b"class",
-                }
-            }
-        )
-        with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
-            archive.filename = "gatehousemc-neoforge-mc1.21.1-1.1.0-grieflogger-compat.jar"
-            with self.assertRaises(SystemExit):
-                validate_artifact.validate_neoforge(
-                    archive, "1.1.0", "1.21.1", "grieflogger"
-                )
+    def test_rejects_jar_in_jar_libraries(self):
+        for folder in ("META-INF/jarjar/", "META-INF/jars/"):
+            with self.subTest(folder=folder):
+                self.assert_rejected(extra={f"{folder}okhttp.jar": b"jar"})
 
-    def test_grieflogger_compatibility_rejects_versioned_sqlite(self):
-        artifact = make_neoforge_artifact(
-            nested={
-                "META-INF/jarjar/JDA-6.5.0.jar": {
-                    "net/dv8tion/jda/api/JDA.class": b"class",
-                }
-            },
-            outer_entries={"META-INF/versions/9/org/sqlite/Feature.class": b"class"},
-            include_sqlite=False,
-        )
-        with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
-            archive.filename = "gatehousemc-neoforge-mc1.21.1-1.1.0-grieflogger-compat.jar"
-            with self.assertRaises(SystemExit):
-                validate_artifact.validate_neoforge(
-                    archive, "1.1.0", "1.21.1", "grieflogger"
-                )
+    def test_rejects_library_classes_in_the_outer_jar(self):
+        self.assert_rejected(extra={"org/sqlite/JDBC.class": b"class"})
 
-    def test_grieflogger_compatibility_rejects_missing_jda(self):
-        artifact = make_neoforge_artifact(include_sqlite=False)
-        with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
-            archive.filename = "gatehousemc-neoforge-mc1.21.1-1.1.0-grieflogger-compat.jar"
-            with self.assertRaises(SystemExit):
-                validate_artifact.validate_neoforge(
-                    archive, "1.1.0", "1.21.1", "grieflogger"
-                )
+    def test_rejects_unindexed_library(self):
+        self.assert_rejected(extra={"META-INF/libraries/extra.jar": b"jar"})
 
-    def test_grieflogger_compatibility_rejects_wrong_filename(self):
-        artifact = make_neoforge_artifact(
-            nested={
-                "META-INF/jarjar/JDA-6.5.0.jar": {
-                    "net/dv8tion/jda/api/JDA.class": b"class",
-                }
-            }
-        )
-        with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
-            archive.filename = "gatehousemc-neoforge-mc1.21.1-1.1.0.jar"
-            with self.assertRaises(SystemExit):
-                validate_artifact.validate_neoforge(
-                    archive, "1.1.0", "1.21.1", "grieflogger"
-                )
-
-    def test_neoforge_rejects_collision_prone_runtime_nested(self):
-        collision_prone_packages = (
-            ("sqlite-jdbc.jar", "org/sqlite/JDBC.class"),
-            ("protobuf.jar", "com/google/protobuf/Message.class"),
-            ("tink.jar", "com/google/crypto/tink/Crypto.class"),
-        )
-        for jar_name, class_name in collision_prone_packages:
-            with self.subTest(jar_name=jar_name):
-                artifact = make_neoforge_artifact(
-                    nested={f"META-INF/jarjar/{jar_name}": {class_name: b"class"}}
-                )
-                with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
-                    with self.assertRaises(SystemExit):
-                        validate_artifact.validate_neoforge(archive, "1.1.0", "1.21.1")
-
-    def test_rejects_duplicate_packages_between_outer_and_nested_jars(self):
-        artifact = make_neoforge_artifact(
-            nested={
-                "META-INF/jarjar/example.jar": {"example/Library.class": b"class"},
-            },
-            outer_entries={"example/Outer.class": b"class"},
-        )
-        with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
-            with self.assertRaises(SystemExit):
-                validate_artifact.validate_no_duplicate_packages(archive)
+    def test_rejects_wrong_checksum(self):
+        self.assert_rejected(index="00 sqlite-jdbc.jar\n")
 
 
 if __name__ == "__main__":

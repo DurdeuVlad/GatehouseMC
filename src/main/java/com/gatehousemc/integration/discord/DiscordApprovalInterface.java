@@ -124,7 +124,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         DiscordTransport current = transport;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Discord is unavailable"));
         String destination = destination();
-        return current.sendMessage(destination, "GatehouseMC provider test — delivery is working.", UUID.randomUUID(), RequestStatus.RESOLVING)
+        return current.sendMessage(destination, "GatehouseMC provider test: delivery is working.", UUID.randomUUID(), RequestStatus.RESOLVING)
                 .thenRun(() -> { lastSuccessfulOperation = "provider test"; lastActionableError = ""; })
                 .whenComplete((ignored, error) -> {
                     if (error != null && health != ProviderHealth.STOPPED) {

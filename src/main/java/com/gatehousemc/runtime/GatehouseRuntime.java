@@ -37,6 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -105,10 +106,12 @@ public final class GatehouseRuntime implements AutoCloseable {
 
     public static GatehouseRuntime start(ModConfig config, VanillaWhitelistPort whitelist)
             throws IOException, SQLException {
-        return start(config, whitelist, StaffNotifier.NONE);
+        return start(config, whitelist, StaffNotifier.NONE,
+                config.database().path().toAbsolutePath().normalize().resolveSibling("config.json"));
     }
 
-    public static GatehouseRuntime start(ModConfig config, VanillaWhitelistPort whitelist, StaffNotifier staff)
+    public static GatehouseRuntime start(ModConfig config, VanillaWhitelistPort whitelist, StaffNotifier staff,
+                                         Path configFile)
             throws IOException, SQLException {
         SqliteDatabase database = null;
         WorkflowRepository repository = null;
@@ -135,7 +138,6 @@ public final class GatehouseRuntime implements AutoCloseable {
             commandExecutor = daemonExecutor("gatehousemc-commands");
             DecisionService decisions = new DecisionService(repository, whitelist, clock, cache,
                     denialCooldown, decisionExecutor, activeRequests);
-            java.nio.file.Path configFile = config.database().path().toAbsolutePath().normalize().getParent().resolve("config.json");
             ProviderPrincipalRegistry principalRegistry = new ProviderPrincipalRegistry(config, new ConfigWriter(), configFile);
             ProviderRuntimeControl providerControl = new ProviderRuntimeControl(providers);
             AdminAuthorizationService authorization = new AdminAuthorizationService(actor -> {
@@ -162,6 +164,7 @@ public final class GatehouseRuntime implements AutoCloseable {
             decisions.recoverInterruptedApprovals().toCompletableFuture().join();
             createProviders(config, decisions, adminCommands, providers);
             GatehouseStatusService statusService = new GatehouseStatusService(config, repository, worker, providers, false);
+            providerControl.setStatus(statusService::snapshot);
             ApprovalInterfaceRouter router = new ApprovalInterfaceRouter(providers, config.routing().mode());
             outbox = new OutboxWorker(repository, router, clock,
                     Duration.ofSeconds(config.requests().providerRefreshSeconds()));

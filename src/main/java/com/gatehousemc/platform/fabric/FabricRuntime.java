@@ -13,6 +13,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.text.Text;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
@@ -33,9 +34,10 @@ public final class FabricRuntime implements AutoCloseable {
         this.delegate = delegate;
     }
 
-    static FabricRuntime start(MinecraftServer server, ModConfig config) throws IOException, SQLException {
+    static FabricRuntime start(MinecraftServer server, ModConfig config, Path configDir)
+            throws IOException, SQLException {
         return new FabricRuntime(server, GatehouseRuntime.start(config, new FabricVanillaWhitelistAdapter(server),
-                request -> FabricStaff.announce(server, request)));
+                request -> FabricStaff.announce(server, request), configDir.resolve("config.json")));
     }
 
     static FabricRuntime degraded(MinecraftServer server, ModConfig config) {

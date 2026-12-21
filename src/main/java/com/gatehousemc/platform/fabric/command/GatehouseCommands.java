@@ -12,6 +12,7 @@ import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.platform.fabric.FabricChat;
 import com.gatehousemc.platform.fabric.FabricRuntime;
 import com.gatehousemc.platform.fabric.FabricStaff;
+import com.gatehousemc.platform.fabric.GatehouseMod;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -28,10 +29,14 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Fabric's transport adapter for the shared Gatehouse command model. */
 public final class GatehouseCommands {
+    private static final long RCON_WAIT_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+
     private GatehouseCommands() {}
 
     public static void register(CommandDispatcher<ServerCommandSource> dispatcher, Supplier<FabricRuntime> runtimeSupplier) {
@@ -70,7 +75,7 @@ public final class GatehouseCommands {
                                         .executes(context -> executeText(context, runtimeSupplier,
                                                 "unblock " + context.getArgument("username", String.class) + " "
                                                         + context.getArgument("reason", String.class))))))
-                .then(CommandManager.literal("status").executes(context -> status(context, runtimeSupplier)))
+                .then(CommandManager.literal("status").executes(context -> executeText(context, runtimeSupplier, "status")))
                 .then(CommandManager.literal("reload").executes(context -> reload(context, runtimeSupplier)))
                 .then(CommandManager.literal("provider")
                         .then(CommandManager.literal("status")
@@ -172,33 +177,35 @@ public final class GatehouseCommands {
     private static int execute(CommandContext<ServerCommandSource> context, Supplier<FabricRuntime> supplier,
                                AdminCommand command) {
         FabricRuntime runtime = supplier.get();
-        if (runtime == null || runtime.adminCommands() == null || runtime.commandExecutor() == null) {
-            return fail(context, Messages.get("command.not_available"));
-        }
         ServerCommandSource source = context.getSource();
         AdminCapability capability = FabricStaff.capability(source);
         if (capability == null) return fail(context, Messages.get("provider.not_authorized"));
+        boolean ready = runtime != null && runtime.adminCommands() != null && runtime.commandExecutor() != null;
+        CompletionStage<AdminCommandResult> outcome;
+        if (ready) {
+            outcome = CompletableFuture.supplyAsync(() -> runtime.adminCommands()
+                    .execute(command, FabricStaff.principal(source, capability)), runtime.commandExecutor())
+                    .thenCompose(Function.identity());
+        } else if (runtime != null && command.kind() == AdminCommand.Kind.RELOAD && capability == AdminCapability.MANAGE) {
+            // Startup failed, usually because of a typo in config.json. A reload is the way back.
+            outcome = GatehouseMod.reloadAsync();
+        } else {
+            return fail(context, Messages.get(runtime == null ? "command.not_available" : "command.start_failed"));
+        }
         boolean toPlayer = source.getEntity() instanceof ServerPlayerEntity;
-        runtime.commandExecutor().execute(() -> runtime.adminCommands()
-                .execute(command, FabricStaff.principal(source, capability))
-                .whenComplete((result, error) -> source.getServer().execute(() -> {
+        CompletableFuture<Void> answered = outcome.handle((result, error) -> CompletableFuture.runAsync(() -> {
                     if (error != null) source.sendError(Text.literal(Messages.get("command.decision_failed", safeMessage(error))));
                     else if (result.succeeded()) source.sendFeedback(() -> toPlayer
                             ? FabricChat.text(StaffChat.result(result, capability))
                             : Text.literal(AdminResultRenderer.render(result)), false);
                     else source.sendError(Text.literal(result.message()));
-                })));
+                }, source.getServer())).thenCompose(Function.identity()).toCompletableFuture();
+        if (source.getName().equals("Rcon")) {
+            // An RCON client reads its answer as soon as this method returns.
+            long deadline = System.nanoTime() + RCON_WAIT_NANOS;
+            source.getServer().runTasks(() -> answered.isDone() || System.nanoTime() - deadline > 0);
+        }
         return 1;
-    }
-
-    private static int status(CommandContext<ServerCommandSource> context, Supplier<FabricRuntime> supplier) {
-        FabricRuntime runtime = supplier.get();
-        if (runtime == null || runtime.status() == null) return fail(context, Messages.get("command.not_available"));
-        var snapshot = runtime.status().snapshot();
-        return feedback(context, "Gatehouse " + snapshot.version() + " health=" + snapshot.health()
-                + " runtime=" + snapshot.runtimeState() + " active=" + snapshot.activeRequests()
-                + " queue=" + snapshot.queueCurrent() + "/" + snapshot.queueCapacity()
-                + " outbox=" + snapshot.pendingOutbox());
     }
 
     private static int reload(CommandContext<ServerCommandSource> context, Supplier<FabricRuntime> supplier) {

@@ -1,6 +1,7 @@
 package com.gatehousemc.application.admin;
 
 import com.gatehousemc.application.DecisionService;
+import com.gatehousemc.application.GatehouseStatusService;
 import com.gatehousemc.domain.AdminPrincipal;
 import com.gatehousemc.domain.DecisionAction;
 import com.gatehousemc.domain.DecisionOutcome;
@@ -138,6 +139,9 @@ public final class AdminCommandService {
 
     private AdminCommandResult status() {
         try {
+            Optional<GatehouseStatusService.Snapshot> snapshot =
+                    runtimeControl == null ? Optional.empty() : runtimeControl.status();
+            if (snapshot.isPresent()) return AdminCommandResult.success(StatusText.render(snapshot.get()));
             long outbox = repository.pendingOutboxCount();
             int requests = repository.findByStatus(Optional.empty(), 500).size();
             return AdminCommandResult.success("health=HEALTHY requests=" + requests + " outbox=" + outbox);

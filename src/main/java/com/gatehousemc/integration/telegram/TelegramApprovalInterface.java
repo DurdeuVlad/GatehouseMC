@@ -101,7 +101,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         TelegramTransport current = api;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Telegram is unavailable"));
         String payload = "{\"chat_id\":\"" + json(config.chatId())
-                + "\",\"text\":\"GatehouseMC provider test — delivery is working.\"}";
+                + "\",\"text\":\"GatehouseMC provider test: delivery is working.\"}";
         return current.post("sendMessage", payload)
                 .thenRun(() -> { lastSuccessfulOperation = "provider test"; lastActionableError = ""; })
                 .whenComplete((ignored, error) -> {

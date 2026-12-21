@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
@@ -32,9 +33,10 @@ public final class ForgeRuntime implements AutoCloseable {
         this.delegate = delegate;
     }
 
-    static ForgeRuntime start(MinecraftServer server, ModConfig config) throws IOException, SQLException {
+    static ForgeRuntime start(MinecraftServer server, ModConfig config, Path configDir)
+            throws IOException, SQLException {
         return new ForgeRuntime(server, GatehouseRuntime.start(config, new ForgeVanillaWhitelistAdapter(server),
-                request -> ForgeStaff.announce(server, request)));
+                request -> ForgeStaff.announce(server, request), configDir.resolve("config.json")));
     }
 
     static ForgeRuntime degraded(MinecraftServer server, ModConfig config) {
