@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Branches are built through their pull request; building both doubles the downloads and gets refused by Maven.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
