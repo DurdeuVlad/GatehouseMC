@@ -51,6 +51,7 @@
   "setup.code_invalid": "Codul nu mai este valabil. Rulati /gatehouse setup {0} in joc pentru unul nou.",
   "setup.not_saved": "Gatehouse nu a putut scrie in {0}. Verificati permisiunile fisierului si incercati din nou.",
   "setup.done": "Gata. Cererile noi vor aparea aici si puteti administra Gatehouse din acest chat.",
+  "setup.not_in_group": "Toti din grup ar vedea codul. Rulati comanda in joc sau intr-un chat privat cu mine.",
   "setup.wrong_place": "Introduceti codul in Discord sau Telegram, in chatul care trebuie sa primeasca cererile.",
   "setup.cancelled": "Anulat. Codurile de configurare pentru {0} nu mai sunt valabile.",
   "setup.state.no_token": "{0}: neconectat. Incepeti cu /gatehouse setup {1}",

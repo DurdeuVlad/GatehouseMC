@@ -128,6 +128,18 @@ class TelegramPairingTest {
     }
 
     @Test
+    void aGroupNeverSeesACode() throws Exception {
+        provider.stop();
+        ModConfig.Telegram group = new ModConfig.Telegram(true, "123:abc", "-100", List.of("4711"));
+        provider = new TelegramApprovalInterface(group, null, telegram, commands);
+        provider.start();
+
+        telegram.receive(-100, 4711, "/gatehouse setup telegram");
+
+        assertTrue(telegram.sent.poll(5, TimeUnit.SECONDS).contains("Everyone in this group would see the code"));
+    }
+
+    @Test
     void readsCodesFromLinksAndTypedCommands() {
         assertEquals(Optional.of("ABC"), TelegramApprovalInterface.parseSetupCode("/start@GateBot ABC"));
         assertEquals(Optional.of("ABC"), TelegramApprovalInterface.parseSetupCode("/gatehouse setup bind ABC"));

@@ -402,6 +402,11 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
             sendText(chatId, "Rate limited; retry in " + Math.max(1, commandRate.retryAfter().toSeconds()) + "s.");
             return;
         }
+        if (command.kind() == AdminCommand.Kind.SETUP_PROVIDER && !chatId.equals(userId)) {
+            // The answer holds a code that makes its user a manager, so a group must not see it.
+            sendText(chatId, Messages.get("setup.not_in_group"));
+            return;
+        }
         AdminPrincipal principal = new AdminPrincipal("telegram", userId,
                 from.has("username") ? from.get("username").getAsString() : userId);
         adminCommands.execute(command, principal)

@@ -15,7 +15,7 @@ Gatehouse never puts a library where another mod can see it.
 - Gson and SLF4J come from the game.
 - Fabric nests one public library, `fabric-permissions-api`, which is meant to be shared.
 
-The special GriefLogger build of 1.2 is gone. The normal jar works beside GriefLogger.
+The special GriefLogger build of 1.2 is gone. The normal jar shares no package with GriefLogger any more.
 
 ## Checks
 

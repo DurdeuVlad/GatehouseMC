@@ -51,6 +51,7 @@
   "setup.code_invalid": "That code is not valid any more. Run /gatehouse setup {0} in the game to get a new one.",
   "setup.not_saved": "Gatehouse could not write to {0}. Check the file permissions and try again.",
   "setup.done": "Done. New whitelist requests will appear here, and you can manage Gatehouse from this chat.",
+  "setup.not_in_group": "Everyone in this group would see the code. Run this command in the game, or in a private chat with me.",
   "setup.wrong_place": "Enter the code in Discord or Telegram, in the chat that should get the requests.",
   "setup.cancelled": "Cancelled. Open setup codes for {0} no longer work.",
   "setup.state.no_token": "{0}: not connected. Start with /gatehouse setup {1}",
