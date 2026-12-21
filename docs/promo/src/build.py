@@ -27,16 +27,14 @@ steps="".join(f'<div class="box"><div style="font-family:Space Grotesk;font-weig
 how=info_card(BRAND,"How it works","From “not whitelisted” to playing, without a form",f'<div class="grid" style="grid-template-columns:repeat(5,1fr)">{steps}</div>')
 
 btn=lambda t,c,fg="#fff": f'<span style="display:inline-block;background:{c};color:{fg};font-family:Inter;font-weight:600;font-size:26px;padding:10px 26px;border-radius:8px;margin-right:12px">{t}</span>'
-disc=f'''<div class="grid" style="grid-template-columns:1.1fr 1fr">
-<div class="box"><div class="bt">Approve from your phone</div>
-<div class="bd">Each request is posted to a Discord channel or a Telegram chat with action buttons:</div>
-<div style="margin:26px 0 8px">{btn("Approve","#248046")}{btn("Deny","#da373c")}{btn("Block","#4e5058")}</div>
-<div class="bd">Every action asks for a <b style="color:var(--fg)">Confirm</b> first, and an <b style="color:var(--fg)">Undo</b> or <b style="color:var(--fg)">Reopen</b> button follows, so a misclick is never final.</div>
-<div class="bd">Discord also gets a <span class="mono" style="color:var(--fg)">/gatehouse</span> slash command with the same actions.</div></div>
-<div class="grid" style="grid-template-rows:1fr 1fr 1fr;gap:22px">
-<div class="box"><div class="bt" style="font-size:34px">Only your staff can click</div><div class="bd">Allowed users and roles per provider. Link admins with a one-time code: /gatehouse setup discord, then bind.</div></div>
-<div class="box"><div class="bt" style="font-size:34px">Primary and fallback, or both</div><div class="bd">Discord first and Telegram if it fails, or post to both. The first decision wins.</div></div>
-<div class="box"><div class="bt" style="font-size:34px">Optional, off by default</div><div class="bd">No bot? Everything works from in-game and console commands.</div></div>
+DS='/tmp/promo/gatehouse/crops/discord_top.png'
+disc=f'''<div class="grid" style="grid-template-columns:auto 1fr;grid-template-rows:minmax(0,1fr)">
+<div class="box" style="padding:0;background:#1a1a1e;display:flex;align-items:center;justify-content:center"><img src="{uri(DS)}" style="height:520px;image-rendering:auto;display:block"></div>
+<div class="grid" style="grid-template-rows:repeat(4,minmax(0,1fr));gap:18px">
+<div class="box" style="padding:22px 30px"><div class="bt" style="font-size:33px">Approve, Deny, Block, Undo</div><div class="bd" style="font-size:25px;margin-top:8px">Every request posts with buttons. Each click asks to Confirm, and Undo or Reopen follows.</div></div>
+<div class="box" style="padding:22px 30px"><div class="bt" style="font-size:33px">Only your staff can click</div><div class="bd" style="font-size:25px;margin-top:8px">Allowed users and roles. Link admins with a one-time code from /gatehouse setup.</div></div>
+<div class="box" style="padding:22px 30px"><div class="bt" style="font-size:33px">Discord, Telegram, or both</div><div class="bd" style="font-size:25px;margin-top:8px">Primary with fallback, or post to both. The first decision wins.</div></div>
+<div class="box" style="padding:22px 30px"><div class="bt" style="font-size:33px">Optional, off by default</div><div class="bd" style="font-size:25px;margin-top:8px">No bot? Everything works from in-game and console commands.</div></div>
 </div></div>'''
 discord=info_card(BRAND,"Discord and Telegram","Approve requests without logging in",disc)
 
