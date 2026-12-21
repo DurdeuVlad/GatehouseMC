@@ -138,7 +138,8 @@ public final class GatehouseRuntime implements AutoCloseable {
             commandExecutor = daemonExecutor("gatehousemc-commands");
             DecisionService decisions = new DecisionService(repository, whitelist, clock, cache,
                     denialCooldown, decisionExecutor, activeRequests);
-            ProviderPrincipalRegistry principalRegistry = new ProviderPrincipalRegistry(config, new ConfigWriter(), configFile);
+            ConfigWriter configWriter = new ConfigWriter();
+            ProviderPrincipalRegistry principalRegistry = new ProviderPrincipalRegistry(config, configWriter, configFile);
             ProviderRuntimeControl providerControl = new ProviderRuntimeControl(providers);
             AdminAuthorizationService authorization = new AdminAuthorizationService(actor -> {
                 if (actor.provider().equals("minecraft")) {
@@ -159,7 +160,7 @@ public final class GatehouseRuntime implements AutoCloseable {
             });
             AdminCommandService adminCommands = new AdminCommandService(repository, decisions,
                     new DefaultRequestResolver(repository), authorization, principalRegistry,
-                    new SetupService(config, setupSessions), providerControl);
+                    new SetupService(config, setupSessions, principalRegistry, configWriter, configFile), providerControl);
             requests.hydrateCache();
             decisions.recoverInterruptedApprovals().toCompletableFuture().join();
             createProviders(config, decisions, adminCommands, providers);

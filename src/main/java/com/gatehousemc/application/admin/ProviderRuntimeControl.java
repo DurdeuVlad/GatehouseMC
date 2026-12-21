@@ -36,6 +36,11 @@ public final class ProviderRuntimeControl implements RuntimeControlPort {
     }
 
     @Override
+    public Optional<String> botLink(String provider) {
+        return Optional.ofNullable(find(provider)).flatMap(ApprovalInterface::botLink);
+    }
+
+    @Override
     public CompletionStage<AdminCommandResult> reload() {
         Supplier<CompletionStage<AdminCommandResult>> handler = reloadHandler.get();
         if (handler != null) return handler.get();

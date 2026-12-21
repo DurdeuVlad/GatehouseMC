@@ -59,6 +59,20 @@ public final class ConfigWriter {
         });
     }
 
+    /** Exactly one of channelId and dmUserId is non-empty. */
+    public void writeDiscordDestination(Path configFile, String guildId, String channelId, String dmUserId) throws IOException {
+        update(configFile, root -> {
+            JsonObject discord = object(root, "discord");
+            discord.addProperty("guildId", guildId);
+            discord.addProperty("channelId", channelId);
+            discord.addProperty("dmUserId", dmUserId);
+        });
+    }
+
+    public void writeTelegramDestination(Path configFile, String chatId) throws IOException {
+        update(configFile, root -> object(root, "telegram").addProperty("chatId", chatId));
+    }
+
     private static JsonObject object(JsonObject root, String key) {
         if (root.has(key) && root.get(key).isJsonObject()) return root.getAsJsonObject(key);
         JsonObject value = new JsonObject();

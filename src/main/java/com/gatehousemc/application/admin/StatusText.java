@@ -27,7 +27,7 @@ final class StatusText {
     private static String provider(ProviderSnapshot provider) {
         String name = Character.toUpperCase(provider.id().charAt(0)) + provider.id().substring(1);
         return switch (provider.state()) {
-            case DISABLED, STOPPED -> Messages.get("status.provider.off", name);
+            case DISABLED, STOPPED -> Messages.get("status.provider.off", name, provider.id());
             case SETUP_REQUIRED -> Messages.get("status.provider.setup", name, provider.id());
             case HEALTHY -> Messages.get("status.provider.working", name);
             case STARTING -> Messages.get("status.provider.starting", name);

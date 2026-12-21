@@ -42,11 +42,22 @@ final class TelegramApiClient implements TelegramTransport {
         rawResponse.whenComplete((ignored, error) -> requests.remove(rawResponse));
         return rawResponse
                 .thenApply(response -> {
-                    if (response.statusCode() / 100 != 2) throw new IllegalStateException("Telegram HTTP " + response.statusCode());
+                    if (response.statusCode() / 100 != 2) {
+                        throw new IllegalStateException("Telegram HTTP " + response.statusCode() + reason(response.body()));
+                    }
                     JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
                     if (!body.get("ok").getAsBoolean()) throw new IllegalStateException("Telegram API rejected request");
                     return body;
                 });
+    }
+
+    /** Telegram explains itself, for example "Bad Request: chat not found". */
+    private static String reason(String body) {
+        try {
+            return ": " + JsonParser.parseString(body).getAsJsonObject().get("description").getAsString();
+        } catch (RuntimeException notTelegram) {
+            return "";
+        }
     }
 
     @Override

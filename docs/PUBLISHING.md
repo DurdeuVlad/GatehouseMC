@@ -1,14 +1,14 @@
-# Publishing Guide — GatehouseMC
+# Publishing Guide: GatehouseMC
 
 This guide describes the repeatable release process for GatehouseMC across
 GitHub Releases, Modrinth, and CurseForge. The published `1.0.1` line is the
-historical Fabric compatibility release. The `1.2.1` line adds the canonical
+historical Fabric compatibility release. The `1.3.0` line adds the canonical
 administration workflow across the isolated Forge and NeoForge proof targets and is not production-publishable until the matrix
 gates are green.
 
 ## Current publication state
 
-- GitHub repository: public — <https://github.com/DurdeuVlad/GatehouseMC>
+- GitHub repository: public: <https://github.com/DurdeuVlad/GatehouseMC>
 - GitHub Releases: one page exists per mod version. The page contains the
   Fabric, Forge, and NeoForge JARs that passed the release gates, plus one
   checksum file covering all of them.
@@ -133,11 +133,11 @@ push it:
 ```powershell
 git switch main
 git pull --ff-only origin main
-git tag v1.2.1
-git push origin v1.2.1
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
-The GitHub page is `v1.2.1`. Each storefront version is still loader-qualified as
+The GitHub page is `v1.3.0`. Each storefront version is still loader-qualified as
 `<version>-<loader>-mc<minecraft-version>` so Fabric and NeoForge 1.21.1 do
 not collide in the same project.
 

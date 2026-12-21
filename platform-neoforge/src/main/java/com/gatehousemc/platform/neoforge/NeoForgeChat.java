@@ -17,8 +17,7 @@ final class NeoForgeChat {
         for (ChatText.Part part : chat.parts()) {
             Style style = Style.EMPTY.withColor(color(part.color()));
             if (part.click() != ChatText.Click.NONE) {
-                style = style.withClickEvent(new ClickEvent(part.click() == ChatText.Click.RUN
-                        ? ClickEvent.Action.RUN_COMMAND : ClickEvent.Action.SUGGEST_COMMAND, part.command()));
+                style = style.withClickEvent(new ClickEvent(action(part.click()), part.command()));
             }
             if (!part.hover().isEmpty()) {
                 style = style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(part.hover())));
@@ -26,6 +25,14 @@ final class NeoForgeChat {
             result.append(Component.literal(part.text()).setStyle(style));
         }
         return result;
+    }
+
+    private static ClickEvent.Action action(ChatText.Click click) {
+        return switch (click) {
+            case RUN -> ClickEvent.Action.RUN_COMMAND;
+            case OPEN -> ClickEvent.Action.OPEN_URL;
+            case SUGGEST, NONE -> ClickEvent.Action.SUGGEST_COMMAND;
+        };
     }
 
     private static ChatFormatting color(ChatText.Color color) {

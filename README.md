@@ -5,127 +5,107 @@
 # GatehouseMC
 
 <p align="center">
+  <a href="https://www.curseforge.com/minecraft/mc-mods/gatehousemc"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?logo=curseforge&logoColor=white" alt="Download on CurseForge"></a>
   <a href="https://github.com/DurdeuVlad/GatehouseMC/releases/latest"><img src="https://img.shields.io/github/v/release/DurdeuVlad/GatehouseMC?color=brightgreen&label=Release" alt="Latest GitHub release"></a>
-  <a href="https://modrinth.com/mod/gatehousemc"><img src="https://img.shields.io/badge/Modrinth-Submitted%20for%20review-F5A623?logo=modrinth&logoColor=white" alt="Modrinth submitted for review"></a>
-  <a href="https://www.curseforge.com/minecraft/mc-mods/gatehousemc"><img src="https://img.shields.io/badge/CurseForge-Pending%20review-F5A623?logo=curseforge&logoColor=white" alt="CurseForge pending review"></a>
-  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-brightgreen.svg" alt="Current 1.2.1 proof targets">
+  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-brightgreen.svg" alt="Minecraft 1.20.1 and 1.21.1">
   <img src="https://img.shields.io/badge/Loaders-Fabric%20%7C%20Forge%20%7C%20NeoForge-blue.svg" alt="Fabric, Forge, and NeoForge">
-  <img src="https://img.shields.io/badge/Side-Server--Only-orange.svg" alt="Server-Side Only">
+  <img src="https://img.shields.io/badge/Side-Server--Only-orange.svg" alt="Server-side only">
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License">
 </p>
 
-Server-side whitelist approvals for private offline-mode Minecraft servers on Fabric, Forge, and NeoForge proof targets. When vanilla rejects an unwhitelisted player, GatehouseMC records one durable request and lets staff approve, deny, block, or undo it in-game or through optional Discord and Telegram adapters.
+Gatehouse turns "you are not whitelisted" into a request your staff can answer. A player who is not on the whitelist tries to join, Gatehouse saves a request, and staff approve or deny it in game, from the console, or with a button in Discord or Telegram. The player reconnects and plays.
 
-GatehouseMC is an operational workflow layer around Minecraft's native whitelist. It does not authenticate players, replace `whitelist.json`, retain IP addresses, or require a client mod.
+Players install nothing. Minecraft's own `whitelist.json` stays in charge, so removing the mod breaks nothing.
 
-## Requirements
+## Install
 
-- 1.2.1 source-build targets: Fabric 1.21.1, Forge 1.20.1, and NeoForge 1.21.1
-- Java 17 for Forge 1.20.1; Java 21 for Fabric/NeoForge 1.21.1
-- Historical 1.0.1 Fabric artifacts exist for 1.14.4–1.21.4; they are not 1.2.1 release targets.
-- `online-mode=false` and `white-list=true` for the supported offline-mode workflow
+| Minecraft | Loader | Java |
+| --- | --- | --- |
+| 1.21.1 | Fabric Loader 0.15.11 or newer, with Fabric API | 21 |
+| 1.21.1 | NeoForge 21.1.1 or newer | 21 |
+| 1.20.1 | Forge 47.1.3 or newer | 17 |
 
-## Downloads & Distribution
+1. Put the jar for your loader in the server's `mods/` folder. Download it from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/gatehousemc) or [GitHub](https://github.com/DurdeuVlad/GatehouseMC/releases/latest).
+2. Set `white-list=true` in `server.properties`.
+3. Start the server.
 
-- **Modrinth:** [modrinth.com/mod/gatehousemc](https://modrinth.com/mod/gatehousemc) *(submitted; pending moderation)*
-- **CurseForge:** [curseforge.com/minecraft/mc-mods/gatehousemc](https://www.curseforge.com/minecraft/mc-mods/gatehousemc) *(submitted; pending moderation)*
-- **GitHub Releases:** [latest release](https://github.com/DurdeuVlad/GatehouseMC/releases/latest) *(one page per mod version with Fabric, Forge, and NeoForge downloads)*
-- **Source and issues:** [github.com/DurdeuVlad/GatehouseMC](https://github.com/DurdeuVlad/GatehouseMC) · [issue tracker](https://github.com/DurdeuVlad/GatehouseMC/issues)
-- **Publishing copy:** [Modrinth](docs/publishing/MODRINTH.md) · [CurseForge](docs/publishing/CURSEFORGE.md)
-- **Operator Publishing Guide:** [`docs/PUBLISHING.md`](docs/PUBLISHING.md)
-- **Release branching:** [`docs/RELEASE_BRANCHING.md`](docs/RELEASE_BRANCHING.md)
+That is all. When someone is turned away, online staff see a message with buttons to approve or deny. Staff who were offline are told how many players are waiting when they join.
+
+It works with `online-mode=true`, with `online-mode=false`, and behind a proxy such as Velocity or Geyser with Floodgate. Gatehouse whitelists the UUID the server gave the player.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/gatehouse requests [pending\|approved\|denied\|blocked\|all] [page]` | Who is waiting |
+| `/gatehouse show <player>` | One request in detail |
+| `/gatehouse approve <player> [reason]` | Let a player in |
+| `/gatehouse deny <player> [reason]` | Turn a player away for now (24 hours by default) |
+| `/gatehouse block <player> [reason]` | Ignore every future request from a player |
+| `/gatehouse unblock <player>` | Lift a block |
+| `/gatehouse undo <player>` | Take back an approval |
+| `/gatehouse reopen <player>` | Review a denied or blocked request again |
+| `/gatehouse status` | Check that everything works |
+| `/gatehouse reload` | Read the config file again, no restart needed |
+| `/gatehouse setup discord` or `telegram` | Connect a chat, see below |
+
+Put quotes around names with unusual characters, for example `/gatehouse approve ".Steve"`.
+
+## Connect Discord or Telegram
+
+Run `/gatehouse setup discord` (or `telegram`) and follow the two steps it prints.
+
+1. Create a bot and put its token in `config/gatehousemc/config.json`, then run `/gatehouse reload`:
+
+   ```json
+   "discord": { "enabled": true, "token": "${DISCORD_TOKEN}" }
+   ```
+
+   `${DISCORD_TOKEN}` reads an environment variable. You can also paste the token itself.
+2. Run the setup command again. It gives you a link and a code that works once, for 10 minutes. In Discord, type `/gatehouse setup bind` in the channel that should get the requests. In Telegram, open the link.
+
+Gatehouse saves that chat and makes you a manager. You never need to look up a channel or user ID. To let more people decide, use `/gatehouse admin add discord <user id> decide`, then `/gatehouse reload`.
+
+If Discord or Telegram is down, requests wait and are sent later. Gatehouse reconnects by itself.
+
+## Who may do what
+
+| Permission | Default operator level | Allows |
+| --- | --- | --- |
+| `gatehousemc.view` | 2 | See requests and status |
+| `gatehousemc.decide` | 3 | Approve, deny, block, undo |
+| `gatehousemc.manage` | 4 | Reload, setup, manage chat admins |
+
+LuckPerms and other permission mods can grant these. Without one, the operator levels apply. Change them under `minecraft` in the config.
+
+## Configuration
+
+`config/gatehousemc/config.json` is created on the first start. The options you are most likely to change:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `language` | `en_us` | `en_us` and `ro_ro` are complete. `de_de`, `es_es`, `fr_fr`, `pt_br`, `ru_ru` and `zh_cn` cover what players see and the buttons; the rest falls back to English. |
+| `minecraft.notifyStaff` | `true` | Tell staff in game about new requests |
+| `requests.denialCooldownMinutes` | `1440` | How long a denied player waits before asking again |
+| `requests.maxPendingRequests` | `500` | Upper limit for open requests |
+| `routing.mode` | `PRIMARY_FALLBACK` | Send to the first chat that works. `FANOUT` sends to all of them. |
+
+If the file has a mistake, the server still starts, the normal whitelist still works, and `/gatehouse status` says what to fix.
+
+## Good to know
+
+- With `online-mode=false`, Minecraft does not check who owns a name. Approving `Alice` lets in anyone who joins as `Alice`.
+- Gatehouse stores names, UUIDs, attempts and decisions in `config/gatehousemc/requests.sqlite`. It never stores IP addresses.
+- Discord and Telegram code loads only when you turn it on.
+- Minecraft itself can freeze when many refused players connect at the same instant, with or without Gatehouse. If bots hammer your server, limit new connections at your firewall or proxy.
 
 ## Build
 
 ```text
-./gradlew clean test build
+./gradlew build                                        # Fabric and NeoForge 1.21.1
+gradle -PenableForge :platform-forge:build             # Forge 1.20.1, Gradle 8.8 and Java 17
 ```
 
-On Windows PowerShell:
+See [`docs/TESTING.md`](docs/TESTING.md) for the real-server tests, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design, [`docs/DECISION.md`](docs/DECISION.md) for the reasons behind it, and [`CONTRIBUTING.md`](CONTRIBUTING.md) to help.
 
-```powershell
-.\gradlew.ps1 clean test build
-```
-
-The Fabric 1.21.1 artifact is written to `build/libs/gatehousemc-1.2.1.jar`. NeoForge and Forge artifacts are written to their platform build directories. A release artifact is publishable only when its internal loader metadata and Minecraft dependency match its label; CI enforces this with `tools/release/validate_artifact.py`. Fabric nests its runtime libraries; Forge and NeoForge use loader-provided Gson/SLF4J and nest SQLite, JDA, and JDA's remaining runtime graph.
-
-The Forge lane uses Gradle 8.8 because ForgeGradle 6 rejects Gradle 9+. Run it explicitly with `gradle -PenableForge :platform-forge:build`; the normal wrapper builds Fabric and NeoForge.
-
-## Real-server smoke test
-
-The headless client driver lives in `tools/e2e/` and requires Node.js 22+:
-
-```powershell
-Push-Location tools/e2e
-npm ci
-npm run smoke
-Pop-Location
-```
-
-The default assertion expects an unwhitelisted offline client to be rejected.
-After approving a request on the server, run the join assertion with
-`$env:MC_EXPECTED_STATUS = 'joined'`. The complete release matrix, including a
-clean standalone server and restart/outage scenarios, is documented in
-[`docs/TESTING.md`](docs/TESTING.md).
-
-## Install and configure
-
-Put the file matching your Minecraft version in the server's `mods/` directory and start the server once. GatehouseMC creates:
-
-```text
-config/gatehousemc/config.json
-config/gatehousemc/requests.sqlite
-```
-
-> [!NOTE]
-> Existing deployments using legacy `config/whitelistrequest/` are automatically migrated on startup to `config/gatehousemc/`.
-
-Minecraft commands are always available after the server starts:
-
-```text
-/gatehouse requests [pending|resolving|approved|denied|blocked|all] [page]
-/gatehouse show <request-id|username>
-/gatehouse approve <request-id|username> [reason...]
-/gatehouse deny <request-id|username> [reason...]
-/gatehouse block <request-id|username> [reason...]
-/gatehouse unblock <username> [reason...]
-/gatehouse undo <request-id|username> [reason...]
-/gatehouse status
-/gatehouse reload
-```
-
-`/gatehouse` is the only public textual command root. The default request filter is `pending`, with ten requests per page.
-
-Discord and Telegram are disabled by default. Enable them only after setting stable administrator IDs and provider secrets. Secrets can use `${DISCORD_TOKEN}` and `${TELEGRAM_BOT_TOKEN}`; expanded values stay in memory and are never written back or included in status output.
-
-Discord normally publishes to a guild text channel:
-
-```json
-"discord": {
-  "enabled": true,
-  "token": "${DISCORD_TOKEN}",
-  "guildId": "<guild snowflake>",
-  "channelId": "<channel snowflake>",
-  "dmUserId": "",
-  "allowedUserIds": ["<administrator snowflake>"],
-  "allowedRoleIds": []
-}
-```
-
-For a private destination, set `dmUserId` to the administrator's Discord user ID, include that same ID in `allowedUserIds`, and leave `channelId` blank. Discord may still reject bot DMs because of mutual-guild or recipient privacy rules; a private test guild channel is the reliable isolated alternative.
-
-## Trust warning
-
-Raw offline mode does not verify ownership of a Minecraft name. Approving `Alice` grants access to the offline profile derived from the supplied name; it does not prove that a particular Microsoft/Mojang account owns that identity.
-
-## Verification status
-
-The current branch has passing core/Fabric/NeoForge compilation and unit tests,
-Forge Gradle 8.8 verification, artifact validation, and the complete isolated
-29-check dedicated-server matrix on all three proof targets. Publication still
-requires maintainer authorization. See [`docs/TESTING.md`](docs/TESTING.md) and
-the machine-validated [`.github/support-matrix.json`](.github/support-matrix.json)
-and the human-readable [`.github/support-matrix.yml`](.github/support-matrix.yml)
-for the exact state.
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`WHITELIST_REQUEST_SPEC.md`](WHITELIST_REQUEST_SPEC.md), [`docs/HANDOFF.md`](docs/HANDOFF.md), [`docs/OSS.md`](docs/OSS.md), and [`docs/PUBLISHING.md`](docs/PUBLISHING.md) for project policy and release procedures.
+Found a bug? [Open an issue](https://github.com/DurdeuVlad/GatehouseMC/issues).

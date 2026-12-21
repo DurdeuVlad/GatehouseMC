@@ -188,6 +188,24 @@ class ConfigTest {
     }
 
     @Test
+    void databasePathFromAnotherMachineFallsBackToTheConfigFolder(@TempDir Path configDir) {
+        for (String path : List.of("C:\\\\Servers\\\\Old\\\\config\\\\gatehousemc\\\\requests.sqlite",
+                "/srv/old/config/gatehousemc/requests.sqlite", "requests.sqlite")) {
+            assertEquals(configDir.resolve("requests.sqlite"), ConfigLoader.parse(JsonParser.parseString("""
+                    { "database": { "path": "%s" } }
+                    """.formatted(path)).getAsJsonObject(), configDir).database().path(), path);
+        }
+    }
+
+    @Test
+    void newConfigCanBeCopiedToAnotherServer(@TempDir Path configDir) throws IOException {
+        ConfigLoader.loadOrDefault(configDir);
+
+        assertFalse(Files.readString(configDir.resolve("config.json")).contains(configDir.toString()));
+        assertEquals(configDir.resolve("requests.sqlite"), ConfigLoader.loadOrDefault(configDir).database().path());
+    }
+
+    @Test
     void databaseDirectoryIsRejected(@TempDir Path configDir) throws IOException {
         Path databaseDirectory = Files.createDirectory(configDir.resolve("database"));
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,

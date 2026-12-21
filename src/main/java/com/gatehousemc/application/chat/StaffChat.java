@@ -54,7 +54,7 @@ public final class StaffChat {
             }
             return chat.build();
         }
-        return ChatText.builder().text(AdminResultRenderer.render(result), Color.PLAIN).build();
+        return ChatText.builder().linked(AdminResultRenderer.render(result)).build();
     }
 
     private static void appendRow(ChatText.Builder chat, WhitelistRequest request, boolean canDecide) {

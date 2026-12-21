@@ -6,9 +6,11 @@ import com.gatehousemc.application.ExternalCommandRateLimiter;
 import com.gatehousemc.application.admin.RequestAction;
 import com.gatehousemc.application.admin.RequestActionPolicy;
 import com.gatehousemc.application.admin.AdminCommand;
+import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandService;
 import com.gatehousemc.application.admin.AdminResultRenderer;
 import com.gatehousemc.application.admin.RequestReference;
+import com.gatehousemc.application.admin.SetupService;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.*;
 import com.gatehousemc.i18n.Messages;
@@ -16,17 +18,22 @@ import com.gatehousemc.integration.common.ApprovalMessageRenderer;
 import com.gatehousemc.integration.common.CallbackActionParser;
 import com.gatehousemc.integration.common.CallbackActionParser.ParsedCallback;
 import com.gatehousemc.integration.common.CallbackActionParser.CallbackKind;
+import com.gatehousemc.integration.common.ErrorText;
 import com.gatehousemc.port.ApprovalInterface;
 import com.gatehousemc.port.ProviderHealth;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.session.ReadyEvent;
 import net.dv8tion.jda.api.events.session.SessionDisconnectEvent;
+import net.dv8tion.jda.api.events.session.SessionRecreateEvent;
+import net.dv8tion.jda.api.events.session.SessionResumeEvent;
 import net.dv8tion.jda.api.events.session.ShutdownEvent;
+import net.dv8tion.jda.api.exceptions.InvalidTokenException;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.buttons.Button;
@@ -41,15 +48,20 @@ import org.slf4j.LoggerFactory;
 import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
 /** Discord projection and interaction adapter. Business transitions remain in DecisionService. */
 public final class DiscordApprovalInterface extends ListenerAdapter implements ApprovalInterface {
     private static final Logger LOGGER = LoggerFactory.getLogger(DiscordApprovalInterface.class);
+
+    private static final Duration LONGEST_RETRY = Duration.ofMinutes(5);
 
     private final ModConfig.Discord config;
     private final DecisionService decisions;
@@ -58,6 +70,10 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     private final ExternalCommandRateLimiter commandRateLimiter;
     private volatile ProviderHealth health = ProviderHealth.STOPPED;
     private volatile DiscordTransport transport;
+    private Supplier<DiscordTransport> connector = this::connectJda;
+    private Duration firstRetry = Duration.ofSeconds(15);
+    private Thread retryThread;
+    private volatile String botLink;
     private volatile String lastSuccessfulOperation = "";
     private volatile String lastActionableError = "";
 
@@ -125,7 +141,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Discord is unavailable"));
         String destination = destination();
         return current.sendMessage(destination, "GatehouseMC provider test: delivery is working.", UUID.randomUUID(), RequestStatus.RESOLVING)
-                .thenRun(() -> { lastSuccessfulOperation = "provider test"; lastActionableError = ""; })
+                .thenRun(() -> delivered("provider test"))
                 .whenComplete((ignored, error) -> {
                     if (error != null && health != ProviderHealth.STOPPED) {
                         lastActionableError = safeError(error);
@@ -141,46 +157,116 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
             lastActionableError = "provider is intentionally disabled";
             return;
         }
-        if (config.token() == null || config.token().isBlank()
-                || (config.channelId().isBlank() && config.dmUserId().isBlank())
-                || (config.principals().isEmpty() && config.allowedUserIds().isEmpty() && config.allowedRoleIds().isEmpty())) {
+        if (config.token() == null || config.token().isBlank()) {
             health = ProviderHealth.SETUP_REQUIRED;
-            lastActionableError = "configure the Discord token, destination, and at least one administrator principal";
+            lastActionableError = "the bot token is missing";
             return;
         }
+        // Without a chat or a manager the bot still connects, so that a setup code can be typed in Discord.
+        if (needsPairing()) lastActionableError = "no chat has been chosen yet";
         if (transport != null) {
             transport.start();
-            health = ProviderHealth.HEALTHY;
+            health = connectedHealth();
             return;
         }
+        health = ProviderHealth.STARTING;
+        if (!connect()) retryInBackground();
+    }
+
+    /** For tests of the connection retry. */
+    DiscordApprovalInterface connectWith(Supplier<DiscordTransport> connector, Duration firstRetry) {
+        this.connector = connector;
+        this.firstRetry = firstRetry;
+        return this;
+    }
+
+    private DiscordTransport connectJda() {
+        // GatehouseRuntime.close() is the canonical shutdown owner (invoked from each platform's
+        // server-stopping hook); JDA's own JVM shutdown hook must stay disabled so it can never
+        // race that call and shut down the same JDA instance's thread pools from a second thread.
+        // Slash commands and buttons need no gateway intents, so JDA does not cache members or messages.
+        JDA jda = JDABuilder.createLight(config.token(), List.of()).setEnableShutdownHook(false).addEventListeners(this).build();
+        return new JdaDiscordTransport(jda, config.guildId(), config.dmUserId());
+    }
+
+    /** Returns false when trying again later can help: Discord or the internet connection was down. */
+    private boolean connect() {
         try {
-            health = ProviderHealth.STARTING;
-            // GatehouseRuntime.close() is the canonical shutdown owner (invoked from each platform's
-            // server-stopping hook); JDA's own JVM shutdown hook must stay disabled so it can never
-            // race that call and shut down the same JDA instance's thread pools from a second thread.
-            JDA jda = JDABuilder.createDefault(config.token()).setEnableShutdownHook(false).addEventListeners(this).build();
-            transport = new JdaDiscordTransport(jda, config.guildId(), config.dmUserId());
-        } catch (RuntimeException | LinkageError error) {
+            DiscordTransport connected = connector.get();
+            synchronized (this) {
+                if (health != ProviderHealth.STOPPED) {
+                    transport = connected;
+                    return true;
+                }
+            }
+            connected.stop();
+            return true;
+        } catch (InvalidTokenException error) {
+            LOGGER.error("Discord refused the bot token. Copy it again from https://discord.com/developers/applications, "
+                    + "put it in config.json and run /gatehouse reload.");
+            unavailable("Discord refused the bot token");
+            return true;
+        } catch (RuntimeException error) {
+            LOGGER.warn("Could not connect to Discord: {}. Gatehouse keeps trying.", safeError(error));
+            unavailable(safeError(error));
+            return false;
+        } catch (LinkageError error) {
             LOGGER.error("discord.start_failed: failed to initialize JDA", error);
-            health = ProviderHealth.UNAVAILABLE;
-            lastActionableError = safeError(error);
+            unavailable(safeError(error));
+            return true;
         }
+    }
+
+    private synchronized void unavailable(String reason) {
+        if (health == ProviderHealth.STOPPED) return;
+        health = ProviderHealth.UNAVAILABLE;
+        lastActionableError = reason;
+    }
+
+    private synchronized void retryInBackground() {
+        if (health == ProviderHealth.STOPPED) return;
+        retryThread = new Thread(() -> {
+            Duration wait = firstRetry;
+            try {
+                do {
+                    Thread.sleep(wait.toMillis());
+                    wait = wait.multipliedBy(2).compareTo(LONGEST_RETRY) > 0 ? LONGEST_RETRY : wait.multipliedBy(2);
+                } while (!connect());
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        }, "gatehousemc-discord-retry");
+        retryThread.setDaemon(true);
+        retryThread.start();
     }
 
     @Override
     public void stop() {
-        DiscordTransport current = transport;
-        transport = null;
-        health = ProviderHealth.STOPPED;
+        DiscordTransport current;
+        synchronized (this) {
+            current = transport;
+            transport = null;
+            health = ProviderHealth.STOPPED;
+            if (retryThread != null) retryThread.interrupt();
+        }
         if (current != null) current.stop();
     }
 
     @Override
     public void onReady(ReadyEvent event) {
         if (health == ProviderHealth.STOPPED) return;
-        health = ProviderHealth.HEALTHY;
+        health = connectedHealth();
+        lastActionableError = needsPairing() ? "no chat has been chosen yet" : "";
         JDA readyJda = event == null ? null : event.getJDA();
-        if (readyJda != null) registerSlashCommands(readyJda);
+        if (readyJda != null) {
+            botLink = readyJda.setRequiredScopes("applications.commands")
+                    .getInviteUrl(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_HISTORY);
+            registerSlashCommands(readyJda);
+        }
+        if (needsPairing()) {
+            LOGGER.info("The Discord bot is connected. Run /gatehouse setup discord to choose the channel for requests.");
+            return;
+        }
         if (!isDirectMessageMode() && transport instanceof JdaDiscordTransport jdaTransport) {
             String destination = destination();
             if (destination != null && !destination.isBlank()) {
@@ -200,7 +286,39 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
 
     @Override
     public void onSessionDisconnect(SessionDisconnectEvent event) {
-        if (health != ProviderHealth.STOPPED) health = ProviderHealth.STARTING;
+        if (health != ProviderHealth.STOPPED && !needsPairing()) health = ProviderHealth.STARTING;
+    }
+
+    /** JDA usually resumes a dropped session instead of announcing itself as ready again. */
+    @Override
+    public void onSessionResume(SessionResumeEvent event) {
+        if (health != ProviderHealth.STOPPED) health = connectedHealth();
+    }
+
+    @Override
+    public void onSessionRecreate(SessionRecreateEvent event) {
+        if (health != ProviderHealth.STOPPED) health = connectedHealth();
+    }
+
+    private ProviderHealth connectedHealth() {
+        return needsPairing() ? ProviderHealth.SETUP_REQUIRED : ProviderHealth.HEALTHY;
+    }
+
+    private boolean needsPairing() {
+        return (config.channelId().isBlank() && config.dmUserId().isBlank())
+                || (config.principals().isEmpty() && config.allowedUserIds().isEmpty() && config.allowedRoleIds().isEmpty());
+    }
+
+    /** A delivery that worked ends a degraded spell. */
+    private void delivered(String operation) {
+        lastSuccessfulOperation = operation;
+        lastActionableError = "";
+        if (health == ProviderHealth.DEGRADED) health = ProviderHealth.HEALTHY;
+    }
+
+    @Override
+    public Optional<String> botLink() {
+        return health == ProviderHealth.STOPPED ? Optional.empty() : Optional.ofNullable(botLink);
     }
 
     @Override
@@ -221,8 +339,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
             return CompletableFuture.failedFuture(error);
         }
         return send.thenApply(messageId -> {
-                    lastSuccessfulOperation = "publish";
-                    lastActionableError = "";
+                    delivered("publish");
                     return new PublicationRef(id(), destination, messageId);
                 })
                 .exceptionallyCompose(error -> {
@@ -248,10 +365,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
                                 return null;
                             });
                 })
-                .thenRun(() -> {
-                    lastSuccessfulOperation = "update";
-                    lastActionableError = "";
-                })
+                .thenRun(() -> delivered("update"))
                 .exceptionallyCompose(error -> {
                     lastActionableError = safeError(error);
                     if (health != ProviderHealth.STOPPED) health = ProviderHealth.DEGRADED;
@@ -386,13 +500,12 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
                                         .addSubcommands(new SubcommandData("test", "Send one provider test")
                                                 .addOption(OptionType.STRING, "provider", "discord or telegram", true)))
                         .addSubcommandGroups(
-                                new SubcommandGroupData("setup", "Guided provider setup")
+                                new SubcommandGroupData("setup", "Connect a chat to the Minecraft server")
                                         .addSubcommands(new SubcommandData("status", "Show setup status"))
                                         .addSubcommands(new SubcommandData("discord", "Start Discord setup"))
                                         .addSubcommands(new SubcommandData("telegram", "Start Telegram setup"))
-                                        .addSubcommands(new SubcommandData("bind", "Bind a setup code")
-                                                .addOption(OptionType.STRING, "provider", "Provider", true)
-                                                .addOption(OptionType.STRING, "code", "Setup code", true))
+                                        .addSubcommands(new SubcommandData("bind", "Send whitelist requests to this channel")
+                                                .addOption(OptionType.STRING, "code", "Code from /gatehouse setup discord in the game", true))
                                         .addSubcommands(new SubcommandData("cancel", "Cancel setup")
                                                 .addOption(OptionType.STRING, "provider", "Provider", true)))
                         .addSubcommandGroups(
@@ -412,6 +525,10 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     @Override
     public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
         if (!event.getName().equals("gatehouse")) return;
+        if ("setup".equals(event.getSubcommandGroup()) && "bind".equals(event.getSubcommandName())) {
+            pair(event);
+            return;
+        }
         if (!authorized(event)) {
             event.reply(Messages.get("provider.not_authorized")).setEphemeral(true).queue();
             return;
@@ -437,6 +554,29 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         adminCommands.execute((AdminCommand) parsed.value().orElseThrow(), principalOf(event))
                 .thenAccept(result -> event.getHook().editOriginal(AdminResultRenderer.render(result)).queue())
                 .exceptionally(error -> { event.getHook().editOriginal(Messages.get("provider.decision_failed")).queue(); return null; });
+    }
+
+    /** Open to everyone in Discord: only someone who can run setup in the game has a valid code. */
+    private void pair(SlashCommandInteractionEvent event) {
+        String userId = event.getUser().getId();
+        ExternalCommandRateLimiter.Decision rate = commandRateLimiter.allow("discord", userId, true);
+        OptionMapping code = event.getOption("code");
+        if (!rate.allowed() || code == null || adminCommands == null) {
+            event.reply(Messages.get("command.not_available")).setEphemeral(true).queue();
+            return;
+        }
+        boolean directMessage = event.getGuild() == null;
+        if (!directMessage && !(event.getChannel() instanceof StandardGuildMessageChannel channel && channel.canTalk())) {
+            event.reply(Messages.get("setup.discord.cannot_talk")).setEphemeral(true).queue();
+            return;
+        }
+        event.deferReply(true).queue();
+        AdminCommandResult result = adminCommands.pair(new SetupService.Pairing("discord", code.getAsString(), userId,
+                directMessage ? "" : event.getGuild().getId(), event.getChannel().getId(), directMessage));
+        // The reload closes this connection, so the answer has to be delivered first.
+        event.getHook().editOriginal(result.message()).queue(
+                sent -> { if (result.succeeded()) adminCommands.reloadAfterPairing(); },
+                failed -> { if (result.succeeded()) adminCommands.reloadAfterPairing(); });
     }
 
     private static RequestAction requestAction(DecisionAction action, RequestStatus status) {
@@ -512,10 +652,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     private static String shortId(UUID id) { return id.toString().substring(0, 8); }
 
     private String safeError(Throwable error) {
-        Throwable cause = error;
-        while (cause.getCause() != null) cause = cause.getCause();
-        String message = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
-        return config.token() == null || config.token().isBlank() ? message : message.replace(config.token(), "[redacted]");
+        return ErrorText.of(error, config.token());
     }
 
     /** Buttons rendered on the request card itself: primary actions while pending, none once resolved. */

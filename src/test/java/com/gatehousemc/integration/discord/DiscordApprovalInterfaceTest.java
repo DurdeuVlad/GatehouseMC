@@ -170,13 +170,68 @@ class DiscordApprovalInterfaceTest {
     @Test
     void gatewayLifecycleControlsProviderHealth() {
         FakeDiscordTransport transport = new FakeDiscordTransport();
-        ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of(), List.of());
+        ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of("mod"), List.of());
         DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null, transport);
 
         discord.onSessionDisconnect(null);
         assertEquals(ProviderHealth.STARTING, discord.health());
 
         discord.onReady(null);
+        assertEquals(ProviderHealth.HEALTHY, discord.health());
+
+        discord.onSessionDisconnect(null);
+        discord.onSessionResume(null);
+        assertEquals(ProviderHealth.HEALTHY, discord.health());
+    }
+
+    @Test
+    void connectedBotWithoutAChatWaitsForSetup() {
+        ModConfig.Discord config = new ModConfig.Discord(true, "token", "", "", List.of(), List.of());
+        DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null, new FakeDiscordTransport());
+
+        discord.start();
+        assertEquals(ProviderHealth.SETUP_REQUIRED, discord.health());
+        discord.onReady(null);
+        assertEquals(ProviderHealth.SETUP_REQUIRED, discord.health());
+    }
+
+    @Test
+    void connectsByItselfOnceDiscordIsReachable() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        CompletableFuture<Void> connected = new CompletableFuture<>();
+        ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of("mod"), List.of());
+        DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null).connectWith(() -> {
+            if (attempts.incrementAndGet() < 3) throw new IllegalStateException("Discord is down");
+            connected.complete(null);
+            return new FakeDiscordTransport();
+        }, java.time.Duration.ofMillis(5));
+
+        discord.start();
+        assertEquals(ProviderHealth.UNAVAILABLE, discord.health());
+        assertEquals("Discord is down", discord.lastActionableError());
+
+        connected.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        discord.onReady(null);
+        assertEquals(ProviderHealth.HEALTHY, discord.health());
+        assertEquals("", discord.lastActionableError());
+        discord.stop();
+        assertEquals(3, attempts.get());
+    }
+
+    @Test
+    void oneFailedMessageDoesNotLeaveDiscordDegraded() {
+        FakeDiscordTransport transport = new FakeDiscordTransport();
+        ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of("mod"), List.of());
+        DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null, transport);
+        RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("TestPlayer"), RequestStatus.PENDING,
+                1, Instant.EPOCH, Instant.EPOCH, null, null, null);
+
+        transport.failNext = true;
+        assertThrows(java.util.concurrent.CompletionException.class,
+                () -> discord.publish(request).toCompletableFuture().join());
+        assertEquals(ProviderHealth.DEGRADED, discord.health());
+
+        discord.publish(request).toCompletableFuture().join();
         assertEquals(ProviderHealth.HEALTHY, discord.health());
     }
 
@@ -232,7 +287,7 @@ class DiscordApprovalInterfaceTest {
                 });
 
         JdaDiscordTransport jdaTransport = new JdaDiscordTransport(jda, "guild1", null);
-        ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of(), List.of());
+        ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of("mod"), List.of());
         DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null, jdaTransport);
 
         assertDoesNotThrow(() -> discord.onReady(null));
@@ -275,6 +330,7 @@ class DiscordApprovalInterfaceTest {
     }
 
     private static final class FakeDiscordTransport implements DiscordTransport {
+        boolean failNext;
         String nextMessageId = "default";
         String lastText;
         String lastChannelId;
@@ -286,6 +342,10 @@ class DiscordApprovalInterfaceTest {
 
         @Override
         public CompletableFuture<String> sendMessage(String channelId, String text, UUID requestId, RequestStatus status) {
+            if (failNext) {
+                failNext = false;
+                return CompletableFuture.failedFuture(new IllegalStateException("network"));
+            }
             lastChannelId = channelId;
             lastText = text;
             lastRequestId = requestId;
