@@ -1,0 +1,67 @@
+[
+ {
+  "file": "01-request.jpg",
+  "title": "Players ask just by trying to join",
+  "description": "Not whitelisted? Gatehouse files a request and tells the player to try again after approval."
+ },
+ {
+  "file": "02-queue.jpg",
+  "title": "Every request in one queue",
+  "description": "/gatehouse requests lists pending players with their attempt count. Filter by pending, approved, denied or blocked."
+ },
+ {
+  "file": "03-show.jpg",
+  "title": "All the details in one line",
+  "description": "/gatehouse show <name> gives the request, its status, the offline UUID and how often they tried."
+ },
+ {
+  "file": "04-approve.jpg",
+  "title": "Approve with one command",
+  "description": "/gatehouse approve <name> adds them to Minecraft's own whitelist and records who approved it."
+ },
+ {
+  "file": "05-joined.jpg",
+  "title": "They reconnect and play",
+  "description": "Alex_Builds was approved and is now in the player list. No client mod, no sign-up page."
+ },
+ {
+  "file": "06-pending.jpg",
+  "title": "No duplicate requests",
+  "description": "Trying again does not spam your staff. The player is told the request is still pending."
+ },
+ {
+  "file": "07-denied.jpg",
+  "title": "Denied players wait it out",
+  "description": "A denial comes with a cooldown (24 hours by default) before they can ask again."
+ },
+ {
+  "file": "08-blocked.jpg",
+  "title": "Block troublemakers for good",
+  "description": "/gatehouse block stops all future requests from that name until you unblock it."
+ },
+ {
+  "file": "09-history.jpg",
+  "title": "Full history, nothing forgotten",
+  "description": "/gatehouse requests all shows approved, denied, blocked and pending requests together."
+ },
+ {
+  "file": "10-undo.jpg",
+  "title": "Made a mistake? Undo it",
+  "description": "/gatehouse undo reopens a decision and takes the name back off the whitelist."
+ },
+ {
+  "file": "11-language.jpg",
+  "title": "Speaks your players' language",
+  "description": "Every player and staff message is translatable. English and Romanian ship in the jar."
+ },
+ {
+  "file": "12-commands.jpg",
+  "title": "Everything under /gatehouse",
+  "description": "Tab-complete for every action. Separate permission levels for viewing, deciding and managing."
+ },
+ {
+  "file": "13-discord.jpg",
+  "title": "Approve from Discord or Telegram",
+  "description": "Approve, Deny, Block and Undo buttons with a confirm step. Only your staff can click them."
+ }
+]
