@@ -1,9 +1,0 @@
-{
-  "requests": { "denialCooldownMinutes": 1440, "queueCapacity": 2000, "attemptCoalesceSeconds": 5, "providerRefreshSeconds": 30, "newRequestRatePerMinute": 30, "newRequestBurst": 10, "maxPendingRequests": 500, "pendingStaleAfterHours": 168, "supportMessage": "" },
-  "database": { "path": ".\\config\\gatehousemc\\requests.sqlite", "busyTimeoutMs": 5000 },
-  "routing": { "mode": "PRIMARY_FALLBACK", "providers": ["discord", "telegram"] },
-  "minecraft": { "viewPermissionLevel": 2, "decisionPermissionLevel": 3, "managePermissionLevel": 4 },
-  "discord": { "enabled": false, "token": "", "guildId": "", "channelId": "", "dmUserId": "", "principals": [] },
-  "telegram": { "enabled": false, "token": "", "chatId": "", "principals": [] },
-  "language": "en_us"
-}
