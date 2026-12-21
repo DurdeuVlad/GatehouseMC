@@ -30,6 +30,8 @@ public final class ApprovalInterfaceRouter {
      * succeeds and the outbox retries the remaining providers.
      */
     public CompletionStage<List<PublicationRef>> publish(RequestView request, List<PublicationRef> existing) {
+        // Running without Discord or Telegram is a supported setup, not a delivery failure.
+        if (!hasConfiguredProvider()) return CompletableFuture.completedFuture(List.copyOf(existing));
         if (!existing.isEmpty() && mode != RoutingMode.FANOUT) {
             return CompletableFuture.completedFuture(List.copyOf(existing));
         }
@@ -59,7 +61,8 @@ public final class ApprovalInterfaceRouter {
 
     public CompletionStage<Void> updateAll(List<PublicationRef> publications, RequestView request) {
         List<CompletableFuture<Void>> futures = publications.stream()
-                .flatMap(ref -> providers.stream().filter(provider -> provider.id().equals(ref.provider())).findFirst().stream())
+                .flatMap(ref -> providers.stream().filter(provider -> provider.id().equals(ref.provider())
+                        && configured(provider)).findFirst().stream())
                 .map(provider -> provider.update(publications.stream().filter(ref -> ref.provider().equals(provider.id())).findFirst().orElseThrow(), request).toCompletableFuture())
                 .toList();
         return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
@@ -78,6 +81,15 @@ public final class ApprovalInterfaceRouter {
             }
             return tryNext(request, index + 1, collected).toCompletableFuture();
         }).thenCompose(future -> future);
+    }
+
+    /** Whether any provider is set up, even if it is currently connecting or unreachable. */
+    public boolean hasConfiguredProvider() {
+        return providers.stream().anyMatch(ApprovalInterfaceRouter::configured);
+    }
+
+    private static boolean configured(ApprovalInterface provider) {
+        return provider.health() != ProviderHealth.DISABLED && provider.health() != ProviderHealth.SETUP_REQUIRED;
     }
 
     private boolean enabled(ApprovalInterface provider) {

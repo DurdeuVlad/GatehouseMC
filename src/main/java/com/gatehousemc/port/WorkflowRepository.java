@@ -80,6 +80,12 @@ public interface WorkflowRepository extends AutoCloseable {
 
     long pendingOutboxCount();
 
+    /** Queues a provider message for every pending request that never got one. Returns how many. */
+    default int requeueUnpublished(Instant now) { return 0; }
+
+    /** Deletes delivered outbox events and reconnect audit noise older than the cutoffs. */
+    default int prune(Instant completedOutboxBefore, Instant attemptAuditBefore) { return 0; }
+
     record DecisionResultSnapshot(DecisionOutcome outcome, Optional<WhitelistRequest> request, String message) {}
 
     @Override

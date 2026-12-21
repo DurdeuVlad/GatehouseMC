@@ -9,8 +9,7 @@
   "reject.not_whitelisted": "You are not whitelisted on this server. Please contact a server administrator.",
   "request.title": "Whitelist request",
   "request.player": "Player",
-  "request.offline_uuid": "Offline UUID",
-  "request.identity": "Identity: OFFLINE / UNAUTHENTICATED",
+  "request.identity": "Identity: offline mode, not verified",
   "request.attempts": "Attempts",
   "request.id": "Request",
   "request.status": "Status",
@@ -30,7 +29,7 @@
   "confirm.expired": "Confirmation expired - please try again",
   "command.no_requests": "No requests found",
   "command.no_entries": "No entries",
-  "command.help": "Gatehouse administration: /gatehouse help",
+  "command.help": "Gatehouse commands:\n/gatehouse requests - see who is waiting\n/gatehouse approve <player> - let a player in\n/gatehouse deny <player> - turn a player away for now\n/gatehouse block <player> - ignore future requests\n/gatehouse undo <player> - take back an approval\n/gatehouse reopen <player> - review a denied or blocked request again\n/gatehouse status - check that everything works",
   "command.request_not_found": "Request not found",
   "command.not_available": "Gatehouse is not available",
   "command.unblocked": "Unblocked {0} by {1}",
@@ -60,5 +59,12 @@
   "decision.undo_whitelist_failed": "Failed to remove from whitelist: {0}",
   "decision.undo_block_removed": "Block removed for {0}",
   "decision.undo_no_block": "No block found for {0}",
-  "decision.db_error": "Database error while resolving request"
+  "decision.db_error": "Database error while resolving request",
+  "request.uuid": "UUID",
+  "request.identity.online": "Identity: verified Minecraft account",
+  "request.identity.bedrock": "Identity: Bedrock account (Floodgate)",
+  "button.view": "View",
+  "staff.new_request": "{0} wants to join the server.",
+  "staff.waiting_one": "1 whitelist request is waiting.",
+  "staff.waiting": "{0} whitelist requests are waiting."
 }

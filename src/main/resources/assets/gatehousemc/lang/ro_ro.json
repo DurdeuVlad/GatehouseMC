@@ -9,8 +9,7 @@
   "reject.not_whitelisted": "Nu suntiti pe whitelist-ul acestui server. Contactati un administrator al serverului.",
   "request.title": "Cerere whitelist",
   "request.player": "Jucator",
-  "request.offline_uuid": "UUID offline",
-  "request.identity": "Identitate: OFFLINE / NEAUTENTIFICATA",
+  "request.identity": "Identitate: mod offline, neverificata",
   "request.attempts": "Incercari",
   "request.id": "Cerere",
   "request.status": "Status",
@@ -30,7 +29,7 @@
   "confirm.expired": "Confirmare expirata - incercati din nou",
   "command.no_requests": "Nu s-au gasit cereri",
   "command.no_entries": "Nicio intrare",
-  "command.help": "Administrare Gatehouse: /gatehouse help",
+  "command.help": "Comenzi Gatehouse:\n/gatehouse requests - vezi cine asteapta\n/gatehouse approve <jucator> - lasa un jucator sa intre\n/gatehouse deny <jucator> - refuza un jucator deocamdata\n/gatehouse block <jucator> - ignora cererile viitoare\n/gatehouse undo <jucator> - anuleaza o aprobare\n/gatehouse reopen <jucator> - redeschide o cerere respinsa sau blocata\n/gatehouse status - verifica daca totul functioneaza",
   "command.request_not_found": "Cererea nu a fost gasita",
   "command.not_available": "Gatehouse nu este disponibil",
   "command.unblocked": "Deblocat {0} de {1}",
@@ -60,5 +59,12 @@
   "decision.undo_whitelist_failed": "Eliminarea din whitelist a esuat: {0}",
   "decision.undo_block_removed": "Blocare eliminata pentru {0}",
   "decision.undo_no_block": "Nu s-a gasit blocare pentru {0}",
-  "decision.db_error": "Eroare de baza de date la solutionarea cererii"
+  "decision.db_error": "Eroare de baza de date la solutionarea cererii",
+  "request.uuid": "UUID",
+  "request.identity.online": "Identitate: cont Minecraft verificat",
+  "request.identity.bedrock": "Identitate: cont Bedrock (Floodgate)",
+  "button.view": "Vezi",
+  "staff.new_request": "{0} vrea sa intre pe server.",
+  "staff.waiting_one": "O cerere de whitelist asteapta.",
+  "staff.waiting": "{0} cereri de whitelist asteapta."
 }

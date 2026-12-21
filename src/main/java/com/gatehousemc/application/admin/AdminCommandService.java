@@ -131,7 +131,7 @@ public final class AdminCommandService {
 
     private AdminCommandResult unblock(AdminCommand command, AdminPrincipal actor) {
         String username = command.username().orElseThrow();
-        boolean removed = decisions.unblock(username, actor, command.reason().orElse(""));
+        boolean removed = decisions.unblock(username.toLowerCase(java.util.Locale.ROOT), actor, command.reason().orElse(""));
         return removed ? AdminCommandResult.success("Unblocked " + username)
                 : AdminCommandResult.error(AdminCommandResultCode.NOT_FOUND, "No active block exists for " + username);
     }

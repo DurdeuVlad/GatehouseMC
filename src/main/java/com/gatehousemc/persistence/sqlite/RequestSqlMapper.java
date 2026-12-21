@@ -138,7 +138,7 @@ final class RequestSqlMapper {
             statement.setString(1, request.id().toString());
             statement.setString(2, request.identity().normalizedUsername());
             statement.setString(3, request.identity().exactUsername());
-            statement.setString(4, request.identity().offlineUuid().toString());
+            statement.setString(4, request.identity().uuid().toString());
             statement.setString(5, request.status().name());
             statement.setLong(6, SqliteWorkflowRepository.millis(request.createdAt()));
             statement.setLong(7, SqliteWorkflowRepository.millis(request.updatedAt()));
@@ -159,6 +159,16 @@ final class RequestSqlMapper {
             statement.setLong(2, SqliteWorkflowRepository.millis(now));
             statement.setLong(3, attemptDelta);
             statement.setString(4, requestId.toString());
+            statement.executeUpdate();
+        }
+    }
+
+    void updateIdentity(UUID requestId, PlayerIdentity identity) throws SQLException {
+        try (PreparedStatement statement = tx.connection().prepareStatement(
+                "UPDATE whitelist_requests SET requested_name=?, requested_uuid=? WHERE id=? AND status='PENDING'")) {
+            statement.setString(1, identity.exactUsername());
+            statement.setString(2, identity.uuid().toString());
+            statement.setString(3, requestId.toString());
             statement.executeUpdate();
         }
     }
@@ -287,6 +297,20 @@ final class RequestSqlMapper {
                 while (result.next()) publications.add(new com.gatehousemc.domain.PublicationRef(result.getString(1), result.getString(2), result.getString(3)));
                 return publications;
             }
+        }
+    }
+
+    /** PENDING requests no provider message exists for and none is queued. */
+    List<UUID> findUnpublishedPending() throws SQLException {
+        try (PreparedStatement statement = tx.connection().prepareStatement(
+                "SELECT id FROM whitelist_requests r WHERE status='PENDING' "
+                        + "AND NOT EXISTS (SELECT 1 FROM request_publications p WHERE p.request_id=r.id AND p.state='ACTIVE') "
+                        + "AND NOT EXISTS (SELECT 1 FROM integration_outbox o WHERE o.aggregate_id=r.id "
+                        + "AND o.event_type='REQUEST_CREATED' AND o.state!='COMPLETE') ORDER BY created_at");
+             ResultSet result = statement.executeQuery()) {
+            List<UUID> ids = new java.util.ArrayList<>();
+            while (result.next()) ids.add(UUID.fromString(result.getString(1)));
+            return ids;
         }
     }
 

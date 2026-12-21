@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit;
 
 public final class OutboxWorker implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(OutboxWorker.class);
+    private static final Duration DELIVERED_RETENTION = Duration.ofDays(7);
+    private static final Duration ATTEMPT_AUDIT_RETENTION = Duration.ofDays(30);
     private final WorkflowRepository repository;
     private final ApprovalInterfaceRouter router;
     private final ClockPort clock;
@@ -59,7 +61,7 @@ public final class OutboxWorker implements AutoCloseable {
         this.clock = clock;
         this.providerRefreshCadence = Objects.requireNonNull(providerRefreshCadence, "providerRefreshCadence");
         this.executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "whitelistrequest-outbox");
+            Thread thread = new Thread(runnable, "gatehousemc-outbox");
             thread.setDaemon(true);
             return thread;
         });
@@ -67,6 +69,17 @@ public final class OutboxWorker implements AutoCloseable {
 
     public void start() {
         executor.scheduleWithFixedDelay(this::drain, 0, 500, TimeUnit.MILLISECONDS);
+        executor.scheduleWithFixedDelay(this::prune, 1, 24 * 60, TimeUnit.MINUTES);
+    }
+
+    /** Keeps the database from growing with every reconnect on a long-lived server. */
+    void prune() {
+        try {
+            Instant now = clock.now();
+            repository.prune(now.minus(DELIVERED_RETENTION), now.minus(ATTEMPT_AUDIT_RETENTION));
+        } catch (RuntimeException error) {
+            LOGGER.warn("outbox.prune_failed errorType={}", error.getClass().getSimpleName());
+        }
     }
 
     public void drain() {

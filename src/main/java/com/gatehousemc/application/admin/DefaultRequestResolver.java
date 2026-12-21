@@ -1,5 +1,6 @@
 package com.gatehousemc.application.admin;
 
+import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.port.WorkflowRepository;
@@ -33,6 +34,10 @@ public final class DefaultRequestResolver implements RequestResolver {
 
     private RequestResolution resolvePrefix(String prefix, ResolutionPurpose purpose) {
         List<WhitelistRequest> matches = repository.findByIdPrefix(prefix);
+        if (matches.isEmpty() && PlayerIdentity.isValidUsername(prefix)) {
+            // Names such as "DeadBeef" also look like the start of a request id.
+            return resolveUsername(new RequestReference(RequestReference.Kind.USERNAME, prefix), purpose);
+        }
         if (matches.isEmpty()) return notFound("No request matches " + prefix + ".");
         if (matches.size() > 1) {
             return new RequestResolution(RequestResolution.Outcome.AMBIGUOUS, Optional.empty(), Optional.empty(),

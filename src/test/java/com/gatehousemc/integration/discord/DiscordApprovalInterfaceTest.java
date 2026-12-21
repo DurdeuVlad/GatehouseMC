@@ -94,7 +94,7 @@ class DiscordApprovalInterfaceTest {
         RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("TestPlayer"), RequestStatus.PENDING,
                 1, Instant.EPOCH, Instant.EPOCH, null, null, null);
         ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of(), List.of());
-        DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null, null);
+        DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null, (DiscordTransport) null);
 
         assertThrows(java.util.concurrent.CompletionException.class,
                 () -> discord.publish(request).toCompletableFuture().join());

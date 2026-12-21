@@ -124,11 +124,16 @@ public final class ConfigLoader {
                                                        ModConfig.Minecraft defaults) {
         boolean hasCanonical = minecraft.has("viewPermissionLevel")
                 || minecraft.has("decisionPermissionLevel") || minecraft.has("managePermissionLevel");
-        if (!hasCanonical) return ModConfig.Minecraft.fromLegacy(legacyDecision);
+        boolean notifyStaff = boolValue(minecraft, "notifyStaff", defaults.notifyStaff());
+        if (!hasCanonical) {
+            ModConfig.Minecraft legacy = ModConfig.Minecraft.fromLegacy(legacyDecision);
+            return new ModConfig.Minecraft(legacy.viewPermissionLevel(), legacy.decisionPermissionLevel(),
+                    legacy.managePermissionLevel(), notifyStaff);
+        }
         int view = intValue(minecraft, "viewPermissionLevel", defaults.viewPermissionLevel());
         int decision = intValue(minecraft, "decisionPermissionLevel", defaults.decisionPermissionLevel());
         int manage = intValue(minecraft, "managePermissionLevel", defaults.managePermissionLevel());
-        return new ModConfig.Minecraft(view, decision, manage);
+        return new ModConfig.Minecraft(view, decision, manage, notifyStaff);
     }
 
     private static JsonObject providerObject(JsonObject root, String provider) {
@@ -334,7 +339,7 @@ public final class ConfigLoader {
                 "  \"requests\": { \"denialCooldownMinutes\": 1440, \"queueCapacity\": 2000, \"attemptCoalesceSeconds\": 5, \"providerRefreshSeconds\": 30, \"newRequestRatePerMinute\": 30, \"newRequestBurst\": 10, \"maxPendingRequests\": 500, \"pendingStaleAfterHours\": 168, \"supportMessage\": \"\" },\n" +
                 "  \"database\": { \"path\": \"" + configDir.resolve("requests.sqlite").toString().replace("\\", "\\\\") + "\", \"busyTimeoutMs\": 5000 },\n" +
                 "  \"routing\": { \"mode\": \"PRIMARY_FALLBACK\", \"providers\": [\"discord\", \"telegram\"] },\n" +
-                "  \"minecraft\": { \"viewPermissionLevel\": 2, \"decisionPermissionLevel\": 3, \"managePermissionLevel\": 4 },\n" +
+                "  \"minecraft\": { \"viewPermissionLevel\": 2, \"decisionPermissionLevel\": 3, \"managePermissionLevel\": 4, \"notifyStaff\": true },\n" +
                 "  \"discord\": { \"enabled\": false, \"token\": \"\", \"guildId\": \"\", \"channelId\": \"\", \"dmUserId\": \"\", \"principals\": [] },\n" +
                 "  \"telegram\": { \"enabled\": false, \"token\": \"\", \"chatId\": \"\", \"principals\": [] },\n" +
                 "  \"language\": \"en_us\"\n" +

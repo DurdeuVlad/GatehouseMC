@@ -5,6 +5,7 @@ import com.gatehousemc.application.admin.AdminCommandService;
 import com.gatehousemc.application.GatehouseStatusService;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.PlayerIdentity;
+import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.port.WorkflowRepository;
 import com.gatehousemc.runtime.GatehouseRuntime;
@@ -13,8 +14,11 @@ import net.minecraft.text.Text;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Supplier;
 import com.gatehousemc.application.admin.AdminCommandResult;
@@ -30,7 +34,8 @@ public final class FabricRuntime implements AutoCloseable {
     }
 
     static FabricRuntime start(MinecraftServer server, ModConfig config) throws IOException, SQLException {
-        return new FabricRuntime(server, GatehouseRuntime.start(config, new FabricVanillaWhitelistAdapter(server)));
+        return new FabricRuntime(server, GatehouseRuntime.start(config, new FabricVanillaWhitelistAdapter(server),
+                request -> FabricStaff.announce(server, request)));
     }
 
     static FabricRuntime degraded(MinecraftServer server, ModConfig config) {
@@ -48,6 +53,8 @@ public final class FabricRuntime implements AutoCloseable {
     public WorkflowRepository repository() { return delegate.repository(); }
     public ModConfig config() { return delegate.config(); }
     public ExecutorService commandExecutor() { return delegate.commandExecutor(); }
+    public int waitingRequests() { return delegate.waitingRequests(); }
+    public CompletionStage<List<String>> suggestNames(Set<RequestStatus> statuses) { return delegate.suggestNames(statuses); }
     public int queueSize() { return delegate.queueSize(); }
     public boolean degraded() { return delegate.degraded(); }
     public void setReloadHandler(Supplier<java.util.concurrent.CompletionStage<AdminCommandResult>> handler) {
@@ -63,6 +70,6 @@ public final class FabricRuntime implements AutoCloseable {
     public void closeAndAwait() { delegate.closeAndAwait(); }
 
     public record GameProfileIdentity(UUID uuid, String exactUsername) {
-        public PlayerIdentity toDomain() { return PlayerIdentity.of(exactUsername); }
+        public PlayerIdentity toDomain() { return PlayerIdentity.of(uuid, exactUsername); }
     }
 }

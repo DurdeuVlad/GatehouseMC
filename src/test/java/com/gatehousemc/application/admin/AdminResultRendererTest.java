@@ -69,7 +69,7 @@ class AdminResultRendererTest {
         assertTrue(rendered.contains("Request details"), rendered);
         assertTrue(rendered.contains(request.id().toString()), rendered);
         assertTrue(rendered.contains("Carol"), rendered);
-        assertTrue(rendered.contains(request.identity().offlineUuid().toString()), rendered);
+        assertTrue(rendered.contains(request.identity().uuid().toString()), rendered);
         assertTrue(rendered.contains("attempts=4"), rendered);
     }
 

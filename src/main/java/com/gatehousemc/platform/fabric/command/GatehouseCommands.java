@@ -1,24 +1,33 @@
 package com.gatehousemc.platform.fabric.command;
 
+import com.gatehousemc.application.admin.AdminCapability;
 import com.gatehousemc.application.admin.AdminCommand;
 import com.gatehousemc.application.admin.AdminCommandParser;
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminResultRenderer;
 import com.gatehousemc.application.admin.RequestReference;
-import com.gatehousemc.domain.AdminPrincipal;
+import com.gatehousemc.application.chat.StaffChat;
 import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.i18n.Messages;
+import com.gatehousemc.platform.fabric.FabricChat;
 import com.gatehousemc.platform.fabric.FabricRuntime;
+import com.gatehousemc.platform.fabric.FabricStaff;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.command.CommandSource;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /** Fabric's transport adapter for the shared Gatehouse command model. */
@@ -32,11 +41,7 @@ public final class GatehouseCommands {
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<ServerCommandSource> buildCommand(
             Supplier<FabricRuntime> runtimeSupplier) {
         return CommandManager.literal("gatehouse")
-                .requires(source -> {
-                    FabricRuntime runtime = runtimeSupplier.get();
-                    int level = runtime == null ? 2 : runtime.config().minecraft().viewPermissionLevel();
-                    return source.hasPermissionLevel(level);
-                })
+                .requires(source -> FabricStaff.capability(source) != null)
                 .executes(GatehouseCommands::help)
                 .then(CommandManager.literal("help").executes(GatehouseCommands::help))
                 .then(CommandManager.literal("requests")
@@ -49,14 +54,16 @@ public final class GatehouseCommands {
                                 .then(CommandManager.argument("page", IntegerArgumentType.integer(1))
                                         .executes(context -> requests(context, runtimeSupplier,
                                                 context.getArgument("status", String.class))))))
-                .then(referenceAction("show", AdminCommand.Kind.SHOW, runtimeSupplier, false))
-                .then(referenceAction("approve", AdminCommand.Kind.APPROVE, runtimeSupplier, true))
-                .then(referenceAction("deny", AdminCommand.Kind.DENY, runtimeSupplier, true))
-                .then(referenceAction("block", AdminCommand.Kind.BLOCK, runtimeSupplier, true))
-                .then(referenceAction("reopen", AdminCommand.Kind.REOPEN, runtimeSupplier, true))
-                .then(referenceAction("undo", AdminCommand.Kind.UNDO, runtimeSupplier, true))
+                .then(referenceAction("show", AdminCommand.Kind.SHOW, runtimeSupplier, false, RequestStatus.values()))
+                .then(referenceAction("approve", AdminCommand.Kind.APPROVE, runtimeSupplier, true, RequestStatus.PENDING))
+                .then(referenceAction("deny", AdminCommand.Kind.DENY, runtimeSupplier, true, RequestStatus.PENDING))
+                .then(referenceAction("block", AdminCommand.Kind.BLOCK, runtimeSupplier, true, RequestStatus.PENDING))
+                .then(referenceAction("reopen", AdminCommand.Kind.REOPEN, runtimeSupplier, true,
+                        RequestStatus.DENIED, RequestStatus.BLOCKED))
+                .then(referenceAction("undo", AdminCommand.Kind.UNDO, runtimeSupplier, true, RequestStatus.APPROVED))
                 .then(CommandManager.literal("unblock")
-                        .then(CommandManager.argument("username", StringArgumentType.word())
+                        .then(CommandManager.argument("username", StringArgumentType.string())
+                                .suggests((context, builder) -> suggestNames(builder, runtimeSupplier, RequestStatus.BLOCKED))
                                 .executes(context -> executeText(context, runtimeSupplier,
                                         "unblock " + context.getArgument("username", String.class)))
                                 .then(CommandManager.argument("reason", StringArgumentType.greedyString())
@@ -111,8 +118,10 @@ public final class GatehouseCommands {
     }
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<ServerCommandSource> referenceAction(
-            String name, AdminCommand.Kind kind, Supplier<FabricRuntime> supplier, boolean reasonAllowed) {
-        var request = CommandManager.argument("request", StringArgumentType.word())
+            String name, AdminCommand.Kind kind, Supplier<FabricRuntime> supplier, boolean reasonAllowed,
+            RequestStatus... applicable) {
+        var request = CommandManager.argument("request", StringArgumentType.string())
+                .suggests((context, builder) -> suggestNames(builder, supplier, applicable))
                 .executes(context -> executeReference(context, supplier, kind, ""));
         if (reasonAllowed) {
             request.then(CommandManager.argument("reason", StringArgumentType.greedyString())
@@ -120,6 +129,16 @@ public final class GatehouseCommands {
                             context.getArgument("reason", String.class))));
         }
         return CommandManager.literal(name).then(request);
+    }
+
+    /** Player names from the requests the action applies to. */
+    private static CompletableFuture<Suggestions> suggestNames(SuggestionsBuilder builder, Supplier<FabricRuntime> supplier,
+                                                               RequestStatus... statuses) {
+        FabricRuntime runtime = supplier.get();
+        if (runtime == null) return builder.buildFuture();
+        return runtime.suggestNames(EnumSet.copyOf(List.of(statuses))).toCompletableFuture()
+                .thenCompose(names -> CommandSource.suggestMatching(
+                        names.stream().map(StringArgumentType::escapeIfRequired), builder));
     }
 
     private static int requests(CommandContext<ServerCommandSource> context, Supplier<FabricRuntime> supplier, String statusText) {
@@ -157,10 +176,16 @@ public final class GatehouseCommands {
             return fail(context, Messages.get("command.not_available"));
         }
         ServerCommandSource source = context.getSource();
-        runtime.commandExecutor().execute(() -> runtime.adminCommands().execute(command, principalOf(source))
+        AdminCapability capability = FabricStaff.capability(source);
+        if (capability == null) return fail(context, Messages.get("provider.not_authorized"));
+        boolean toPlayer = source.getEntity() instanceof ServerPlayerEntity;
+        runtime.commandExecutor().execute(() -> runtime.adminCommands()
+                .execute(command, FabricStaff.principal(source, capability))
                 .whenComplete((result, error) -> source.getServer().execute(() -> {
                     if (error != null) source.sendError(Text.literal(Messages.get("command.decision_failed", safeMessage(error))));
-                    else if (result.succeeded()) source.sendFeedback(() -> Text.literal(AdminResultRenderer.render(result)), false);
+                    else if (result.succeeded()) source.sendFeedback(() -> toPlayer
+                            ? FabricChat.text(StaffChat.result(result, capability))
+                            : Text.literal(AdminResultRenderer.render(result)), false);
                     else source.sendError(Text.literal(result.message()));
                 })));
         return 1;
@@ -178,13 +203,6 @@ public final class GatehouseCommands {
 
     private static int reload(CommandContext<ServerCommandSource> context, Supplier<FabricRuntime> supplier) {
         return executeText(context, supplier, "reload");
-    }
-
-    private static AdminPrincipal principalOf(ServerCommandSource source) {
-        if (source.getEntity() == null) return AdminPrincipal.console();
-        int level = source.hasPermissionLevel(4) ? 4 : source.hasPermissionLevel(3) ? 3 :
-                source.hasPermissionLevel(2) ? 2 : source.hasPermissionLevel(1) ? 1 : 0;
-        return new AdminPrincipal("minecraft", "perm:" + level, source.getName());
     }
 
     private static int help(CommandContext<ServerCommandSource> context) {

@@ -64,7 +64,7 @@ public final class AdminResultRenderer {
      */
     private static String requestDetail(WhitelistRequest request) {
         return request.id() + " " + request.status() + " player=" + request.identity().exactUsername()
-                + " uuid=" + request.identity().offlineUuid() + " attempts=" + request.attemptCount();
+                + " uuid=" + request.identity().uuid() + " attempts=" + request.attemptCount();
     }
 
     private static String shortId(WhitelistRequest request) {

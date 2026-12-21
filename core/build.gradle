@@ -23,6 +23,12 @@ sourceSets {
             exclude "fabric.mod.json", "gatehousemc.mixins.json"
         }
     }
+    test {
+        java {
+            srcDirs = ["../src/test/java"]
+            exclude "com/gatehousemc/platform/**"
+        }
+    }
 }
 
 dependencies {
@@ -30,6 +36,27 @@ dependencies {
     implementation "org.slf4j:slf4j-api:${slf4j_version}"
     implementation "org.xerial:sqlite-jdbc:${sqlite_version}"
     implementation "net.dv8tion:JDA:${jda_version}"
+
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    // Minecraft supplies Log4j at runtime; the log-throttling tests capture its events.
+    testImplementation "org.apache.logging.log4j:log4j-core:2.22.1"
+    testRuntimeOnly "org.apache.logging.log4j:log4j-slf4j2-impl:2.22.1"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("gatehousemc/build.properties") {
+        expand version: project.version
+    }
+}
+
+test {
+    useJUnitPlatform()
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    // Source-level tests read files relative to the repository root.
+    workingDir = rootProject.projectDir
 }
 
 java {
@@ -40,4 +67,10 @@ java {
 tasks.withType(JavaCompile).configureEach {
     options.release = 17
     options.encoding = "UTF-8"
+}
+
+// The shared tests are written against Java 21; only the shipped code has to run on 17.
+compileTestJava {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) }
+    options.release = 21
 }

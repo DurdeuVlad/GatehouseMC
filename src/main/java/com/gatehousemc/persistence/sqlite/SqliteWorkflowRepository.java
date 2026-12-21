@@ -62,6 +62,13 @@ public final class SqliteWorkflowRepository implements WorkflowRepository {
             WhitelistRequest active = requests.findActiveByName(identity.normalizedUsername());
             if (active != null) {
                 requests.updateAttemptTimestamps(active.id(), now, attemptDelta);
+                if (active.status() == RequestStatus.PENDING
+                        && active.identity().origin() == PlayerIdentity.Origin.OFFLINE
+                        && identity.origin() != PlayerIdentity.Origin.OFFLINE) {
+                    // Gatehouse 1.2 recorded the name-derived UUID even on online-mode servers.
+                    // Approving that UUID would never let the player in.
+                    requests.updateIdentity(active.id(), identity);
+                }
                 audit.record(active.id(), "ATTEMPT_UPDATED", null, AuditStore.jsonField("exactUsername", identity.exactUsername()), now);
                 outbox.insert("REQUEST_ATTEMPT_UPDATED", active.id(), now);
                 tx.commit();
@@ -537,7 +544,32 @@ public final class SqliteWorkflowRepository implements WorkflowRepository {
     }
 
     @Override
-    public void close() throws SQLException {
+    public synchronized int requeueUnpublished(Instant now) {
+        try {
+            tx.begin();
+            List<UUID> unpublished = requests.findUnpublishedPending();
+            for (UUID id : unpublished) outbox.insert("REQUEST_CREATED", id, now);
+            tx.commit();
+            return unpublished.size();
+        } catch (SQLException exception) {
+            tx.rollbackQuietly();
+            throw storageFailure("requeue_unpublished", exception);
+        } finally {
+            tx.resetAutoCommit();
+        }
+    }
+
+    @Override
+    public synchronized int prune(Instant completedOutboxBefore, Instant attemptAuditBefore) {
+        try {
+            return outbox.deleteCompletedBefore(completedOutboxBefore) + audit.deleteAttemptsBefore(attemptAuditBefore);
+        } catch (SQLException exception) {
+            throw storageFailure("prune_history", exception);
+        }
+    }
+
+    @Override
+    public synchronized void close() throws SQLException {
         database.close();
     }
 

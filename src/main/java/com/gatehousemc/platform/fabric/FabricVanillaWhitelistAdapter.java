@@ -20,7 +20,7 @@ public final class FabricVanillaWhitelistAdapter implements VanillaWhitelistPort
         return onServerThread(() -> {
             boolean allowed = server.getPlayerManager().getWhitelist().isAllowed(profile(identity));
             if (!allowed && server.isOnlineMode()) {
-                allowed = server.getPlayerManager().getWhitelist().isAllowed(new GameProfile(identity.offlineUuid(), identity.exactUsername()));
+                allowed = server.getPlayerManager().getWhitelist().isAllowed(new GameProfile(identity.uuid(), identity.exactUsername()));
             }
             return allowed;
         });
@@ -39,20 +39,21 @@ public final class FabricVanillaWhitelistAdapter implements VanillaWhitelistPort
         return onServerThread(() -> {
             server.getPlayerManager().getWhitelist().remove(profile(identity));
             if (server.isOnlineMode()) {
-                server.getPlayerManager().getWhitelist().remove(new GameProfile(identity.offlineUuid(), identity.exactUsername()));
+                server.getPlayerManager().getWhitelist().remove(new GameProfile(identity.uuid(), identity.exactUsername()));
             }
             return null;
         });
     }
 
     private GameProfile profile(PlayerIdentity identity) {
-        if (server.isOnlineMode() && server.getUserCache() != null) {
+        // Only requests recorded by Gatehouse 1.2 on an online-mode server lack the real UUID.
+        if (identity.origin() == PlayerIdentity.Origin.OFFLINE && server.isOnlineMode() && server.getUserCache() != null) {
             java.util.Optional<GameProfile> cached = server.getUserCache().findByName(identity.exactUsername());
             if (cached.isPresent()) {
                 return cached.get();
             }
         }
-        return new GameProfile(identity.offlineUuid(), identity.exactUsername());
+        return new GameProfile(identity.uuid(), identity.exactUsername());
     }
 
     private <T> CompletableFuture<T> onServerThread(java.util.function.Supplier<T> action) {

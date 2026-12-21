@@ -4,14 +4,19 @@ import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandResultCode;
 import com.gatehousemc.config.ConfigLoader;
 import com.gatehousemc.config.ModConfig;
+import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.i18n.Messages;
+import com.gatehousemc.libs.PrivateLibraries;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.nio.file.Path;
@@ -37,6 +42,11 @@ public final class GatehouseForgeMod {
     private static volatile ForgeRuntime runtime;
 
     public GatehouseForgeMod() {
+        // Nothing to do in singleplayer, so a client that ships this mod is left alone.
+        if (!FMLEnvironment.dist.isDedicatedServer()) return;
+        PrivateLibraries.useDirectory(FMLPaths.GAMEDIR.get().resolve("libraries").resolve(MOD_ID));
+        MinecraftForge.EVENT_BUS.addListener(this::onPlayerJoined);
+        MinecraftForge.EVENT_BUS.addListener(ForgeStaff::registerPermissions);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStarted);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStopping);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
@@ -44,6 +54,10 @@ public final class GatehouseForgeMod {
 
     private void onServerStarted(ServerStartedEvent event) {
         STOPPING.set(false);
+        if (!event.getServer().getPlayerList().isUsingWhitelist()) {
+            LOGGER.warn("The whitelist is off, so everyone can join and Gatehouse has nothing to do. "
+                    + "Turn it on with: /whitelist on");
+        }
         STARTUP_EXECUTOR.execute(() -> startRuntime(event.getServer(), FMLPaths.CONFIGDIR.get().resolve(MOD_ID)));
     }
 
@@ -62,11 +76,12 @@ public final class GatehouseForgeMod {
                 }
                 runtime = started;
             }
-        } catch (Exception error) {
+            LOGGER.info("GatehouseMC started: {}", config.redactedSummary());
+        } catch (Exception | LinkageError error) {
             synchronized (RUNTIME_LOCK) {
                 if (!STOPPING.get() && runtime == null) {
                     runtime = ForgeRuntime.degraded(server, config == null ? ModConfig.defaults(configDir) : config);
-                    System.err.println("GatehouseMC failed to start: " + error.getMessage());
+                    LOGGER.error("GatehouseMC could not start; whitelist requests are not being recorded", error);
                 }
             }
         }
@@ -82,6 +97,11 @@ public final class GatehouseForgeMod {
         if (current != null) current.close();
     }
 
+    private void onPlayerJoined(PlayerEvent.PlayerLoggedInEvent event) {
+        ForgeRuntime current = runtime;
+        if (current != null && event.getEntity() instanceof ServerPlayer player) ForgeStaff.remind(player, current);
+    }
+
     private void onRegisterCommands(RegisterCommandsEvent event) {
         GatehouseForgeCommands.register(event.getDispatcher(), () -> runtime);
     }
@@ -90,8 +110,8 @@ public final class GatehouseForgeMod {
         ForgeRuntime current = runtime;
         if (current == null) return Component.translatable("multiplayer.disconnect.not_whitelisted");
         try {
-            if (current.server() != null && current.server().getProfileCache() != null && profile != null) {
-                current.server().getProfileCache().add(profile);
+            if (!PlayerIdentity.isValidUsername(profile.getName())) {
+                return Component.translatable("multiplayer.disconnect.not_whitelisted");
             }
             return current.onWhitelistDenied(new ForgeRuntime.GameProfileIdentity(profile.getId(), profile.getName()));
         } catch (Exception error) {

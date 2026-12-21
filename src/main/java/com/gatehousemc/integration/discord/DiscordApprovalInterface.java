@@ -69,6 +69,11 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         this.commandRateLimiter = new ExternalCommandRateLimiter(Instant::now);
     }
 
+    /** Production constructor, called reflectively because this class lives in the private library loader. */
+    public DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions, AdminCommandService adminCommands) {
+        this(config, decisions, null, new ConfirmationStore(Instant::now), adminCommands);
+    }
+
     /** Package-private constructor for fake-transport testing. */
     DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions, DiscordTransport transport) {
         this(config, decisions, transport, new ConfirmationStore(Instant::now));
@@ -155,7 +160,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
             // race that call and shut down the same JDA instance's thread pools from a second thread.
             JDA jda = JDABuilder.createDefault(config.token()).setEnableShutdownHook(false).addEventListeners(this).build();
             transport = new JdaDiscordTransport(jda, config.guildId(), config.dmUserId());
-        } catch (RuntimeException error) {
+        } catch (RuntimeException | LinkageError error) {
             LOGGER.error("discord.start_failed: failed to initialize JDA", error);
             health = ProviderHealth.UNAVAILABLE;
             lastActionableError = safeError(error);

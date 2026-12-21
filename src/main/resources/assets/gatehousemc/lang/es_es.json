@@ -1,0 +1,19 @@
+{
+  "reject.blocked": "Las solicitudes de lista blanca de {0} están bloqueadas. Contacta con la administración del servidor.",
+  "reject.denied": "Tu solicitud de lista blanca fue rechazada. Puedes volver a pedirla en {0}.",
+  "reject.pending": "Tu solicitud de lista blanca para {0} sigue pendiente. No tienes que hacer nada más. Vuelve a entrar cuando la aprueben.",
+  "reject.unknown": "Solicitud de lista blanca enviada para {0}. Podrás entrar cuando el equipo del servidor la apruebe.",
+  "reject.unavailable": "Ahora mismo no se pueden enviar solicitudes. Contacta con la administración del servidor.",
+  "reject.throttled": "Hay demasiadas solicitudes nuevas ahora mismo. Inténtalo de nuevo en un momento.",
+  "reject.capacity": "Ya hay demasiadas solicitudes pendientes. Inténtalo más tarde.",
+  "reject.not_whitelisted": "No estás en la lista blanca de este servidor. Contacta con la administración.",
+  "button.approve": "Aprobar",
+  "button.deny": "Rechazar",
+  "button.block": "Bloquear",
+  "button.undo": "Deshacer",
+  "button.reopen": "Reabrir",
+  "button.view": "Ver",
+  "staff.new_request": "{0} quiere entrar en el servidor.",
+  "staff.waiting_one": "Hay 1 solicitud pendiente.",
+  "staff.waiting": "Hay {0} solicitudes pendientes."
+}

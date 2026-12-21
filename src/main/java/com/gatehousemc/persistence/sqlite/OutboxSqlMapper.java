@@ -101,6 +101,14 @@ final class OutboxSqlMapper {
                 outboxId, now, nextAttempt, null);
     }
 
+    int deleteCompletedBefore(Instant cutoff) throws SQLException {
+        try (PreparedStatement statement = tx.connection().prepareStatement(
+                "DELETE FROM integration_outbox WHERE state='COMPLETE' AND updated_at<?")) {
+            statement.setLong(1, SqliteWorkflowRepository.millis(cutoff));
+            return statement.executeUpdate();
+        }
+    }
+
     long pendingCount() throws SQLException {
         try (PreparedStatement statement = tx.connection().prepareStatement("SELECT COUNT(*) FROM integration_outbox WHERE state!='COMPLETE'")) {
             try (ResultSet result = statement.executeQuery()) {

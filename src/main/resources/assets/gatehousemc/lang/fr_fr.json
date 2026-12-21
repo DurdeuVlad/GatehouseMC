@@ -1,0 +1,19 @@
+{
+  "reject.blocked": "Les demandes de liste blanche pour {0} sont bloquées. Contacte l'administration du serveur.",
+  "reject.denied": "Ta demande de liste blanche a été refusée. Tu pourras en refaire une dans {0}.",
+  "reject.pending": "Ta demande de liste blanche pour {0} est toujours en attente. Tu n'as rien d'autre à faire. Reviens une fois qu'elle est acceptée.",
+  "reject.unknown": "Demande de liste blanche envoyée pour {0}. Tu pourras entrer dès que l'équipe du serveur l'aura acceptée.",
+  "reject.unavailable": "Les demandes de liste blanche sont indisponibles pour le moment. Contacte l'administration du serveur.",
+  "reject.throttled": "Trop de nouvelles demandes arrivent en ce moment. Réessaie dans un instant.",
+  "reject.capacity": "Trop de demandes sont déjà en attente. Réessaie plus tard.",
+  "reject.not_whitelisted": "Tu n'es pas sur la liste blanche de ce serveur. Contacte l'administration.",
+  "button.approve": "Accepter",
+  "button.deny": "Refuser",
+  "button.block": "Bloquer",
+  "button.undo": "Annuler",
+  "button.reopen": "Rouvrir",
+  "button.view": "Voir",
+  "staff.new_request": "{0} veut rejoindre le serveur.",
+  "staff.waiting_one": "1 demande est en attente.",
+  "staff.waiting": "{0} demandes sont en attente."
+}

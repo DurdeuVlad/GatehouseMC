@@ -1,5 +1,7 @@
 package com.gatehousemc.application.admin;
 
+import com.gatehousemc.domain.PlayerIdentity;
+
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -8,7 +10,6 @@ import java.util.regex.Pattern;
 /** Parsed request reference. UUID prefixes are deliberately unambiguous-only at resolution time. */
 public record RequestReference(Kind kind, String value) {
     private static final Pattern UUID_PREFIX = Pattern.compile("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{1,4}){0,4}");
-    private static final Pattern USERNAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
     public RequestReference {
         Objects.requireNonNull(kind, "kind");
@@ -35,7 +36,7 @@ public record RequestReference(Kind kind, String value) {
         if (UUID_PREFIX.matcher(value).matches()) {
             return new RequestReference(Kind.UUID_PREFIX, value.toLowerCase(Locale.ROOT));
         }
-        if (USERNAME.matcher(value).matches()) {
+        if (PlayerIdentity.isValidUsername(value)) {
             return new RequestReference(Kind.USERNAME, value);
         }
         throw new IllegalArgumentException("request reference must be a canonical UUID, an 8+ hex prefix, or a Minecraft username");

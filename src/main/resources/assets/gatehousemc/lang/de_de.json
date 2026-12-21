@@ -1,0 +1,19 @@
+{
+  "reject.blocked": "Whitelist-Anfragen für {0} sind gesperrt. Wende dich an die Serverleitung.",
+  "reject.denied": "Deine Whitelist-Anfrage wurde abgelehnt. Du kannst in {0} erneut anfragen.",
+  "reject.pending": "Deine Whitelist-Anfrage für {0} wird noch geprüft. Du musst nichts weiter tun. Versuche es nach der Freigabe erneut.",
+  "reject.unknown": "Whitelist-Anfrage für {0} gesendet. Sobald das Serverteam sie annimmt, kannst du beitreten.",
+  "reject.unavailable": "Whitelist-Anfragen sind gerade nicht möglich. Wende dich an die Serverleitung.",
+  "reject.throttled": "Gerade gehen zu viele Whitelist-Anfragen ein. Versuche es gleich noch einmal.",
+  "reject.capacity": "Es warten bereits zu viele Whitelist-Anfragen. Versuche es später erneut.",
+  "reject.not_whitelisted": "Du stehst nicht auf der Whitelist dieses Servers. Wende dich an die Serverleitung.",
+  "button.approve": "Annehmen",
+  "button.deny": "Ablehnen",
+  "button.block": "Sperren",
+  "button.undo": "Rückgängig",
+  "button.reopen": "Neu prüfen",
+  "button.view": "Ansehen",
+  "staff.new_request": "{0} möchte dem Server beitreten.",
+  "staff.waiting_one": "1 Whitelist-Anfrage wartet.",
+  "staff.waiting": "{0} Whitelist-Anfragen warten."
+}
