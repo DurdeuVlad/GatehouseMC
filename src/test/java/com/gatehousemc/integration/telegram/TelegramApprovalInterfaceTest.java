@@ -40,6 +40,19 @@ class TelegramApprovalInterfaceTest {
     }
 
     @Test
+    void aDeletedMessageIsNotAProblem() {
+        TelegramTransport transport = (method, payload) -> CompletableFuture.failedFuture(
+                new IllegalStateException("Telegram HTTP 400: Bad Request: message to edit not found"));
+        ModConfig.Telegram config = new ModConfig.Telegram(true, "token", "chat1", List.of("user1"));
+        TelegramApprovalInterface telegram = new TelegramApprovalInterface(config, null, transport);
+        RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("TestPlayer"), RequestStatus.PENDING,
+                1, Instant.EPOCH, Instant.EPOCH, null, null, null);
+
+        telegram.update(new PublicationRef("telegram", "chat1", "5"), request).toCompletableFuture().join();
+        assertEquals(ProviderHealth.HEALTHY, telegram.health());
+    }
+
+    @Test
     void publishFailsWhenTransportNull() {
         RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("TestPlayer"), RequestStatus.PENDING,
                 1, Instant.EPOCH, Instant.EPOCH, null, null, null);

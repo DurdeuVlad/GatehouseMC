@@ -2,6 +2,23 @@
 
 All notable changes to **GatehouseMC** will be documented in this file.
 
+## 1.3.1: Buttons that always work
+
+- A request in Discord or Telegram no longer gets stuck when nobody confirms within a minute, or when the server restarts in between. The original buttons come back.
+- If one person pressed a button and walked away, anyone else who may decide can cancel it and choose again.
+- Deleting a request message in Discord or Telegram, or moving to another channel, no longer marks the chat as broken.
+- Someone with several Discord roles gets the rights of the strongest one.
+- Names such as `_Steve_` show correctly in Discord.
+- `/gatehouse admin add` and `remove` say what is wrong, and nobody can remove or demote the last manager from inside the chat.
+- The server log records who gives, gets or loses access to a chat.
+
+### Downloads
+
+- [Fabric 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.1/gatehousemc-fabric-mc1.21.1-1.3.1.jar)
+- [Forge 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.1/gatehousemc-forge-mc1.20.1-1.3.1.jar)
+- [NeoForge 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.1/gatehousemc-neoforge-mc1.21.1-1.3.1.jar)
+- [SHA-256 checksums](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.1/checksums.txt)
+
 ## 1.3.0: Works in any modpack, and setup takes a minute
 
 **In game**

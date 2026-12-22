@@ -3,11 +3,8 @@ package com.gatehousemc.integration.telegram;
 import com.gatehousemc.application.DecisionService;
 import com.gatehousemc.application.ConfirmationStore;
 import com.gatehousemc.application.ExternalCommandRateLimiter;
-import com.gatehousemc.application.admin.RequestAction;
-import com.gatehousemc.application.admin.RequestActionPolicy;
 import com.gatehousemc.application.admin.AdminCommand;
 import com.gatehousemc.application.admin.AdminCommandService;
-import com.gatehousemc.application.admin.RequestReference;
 import com.gatehousemc.application.admin.SetupService;
 import com.gatehousemc.application.admin.AdminCommandParser;
 import com.gatehousemc.application.admin.AdminCommandResult;
@@ -17,14 +14,13 @@ import com.gatehousemc.domain.*;
 import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.integration.common.ApprovalMessageRenderer;
 import com.gatehousemc.integration.common.ErrorText;
+import com.gatehousemc.integration.common.RequestButtons;
 import com.gatehousemc.integration.common.CallbackActionParser;
 import com.gatehousemc.integration.common.CallbackActionParser.ParsedCallback;
-import com.gatehousemc.integration.common.CallbackActionParser.CallbackKind;
 import com.gatehousemc.port.ApprovalInterface;
 import com.gatehousemc.port.ProviderHealth;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -39,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 public final class TelegramApprovalInterface implements ApprovalInterface {
     private final ModConfig.Telegram config;
     private final DecisionService decisions;
-    private final ConfirmationStore confirmations;
+    private final RequestButtons buttons;
     private final AdminCommandService adminCommands;
     private final ExternalCommandRateLimiter commandRateLimiter;
     private volatile ProviderHealth health = ProviderHealth.STOPPED;
@@ -54,7 +50,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     public TelegramApprovalInterface(ModConfig.Telegram config, DecisionService decisions) {
         this.config = config;
         this.decisions = decisions;
-        this.confirmations = new ConfirmationStore(Instant::now);
+        this.buttons = new RequestButtons(decisions, null, new ConfirmationStore(Instant::now));
         this.adminCommands = null;
         this.commandRateLimiter = new ExternalCommandRateLimiter(Instant::now);
     }
@@ -79,7 +75,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                                       AdminCommandService adminCommands) {
         this.config = config;
         this.decisions = decisions;
-        this.confirmations = confirmations;
+        this.buttons = new RequestButtons(decisions, adminCommands, confirmations);
         this.adminCommands = adminCommands;
         this.commandRateLimiter = new ExternalCommandRateLimiter(Instant::now);
         this.api = transport;
@@ -202,8 +198,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Telegram is stopped"));
         String payload = "{\"chat_id\":\"" + json(publication.containerId()) + "\",\"message_id\":\"" + json(publication.messageId()) + "\",\"text\":\"" + json(render(request)) + "\",\"reply_markup\":" + keyboard(request.id(), request.status()) + "}";
         return current.post("editMessageText", payload).exceptionallyCompose(error ->
-                // Telegram rejects an edit that changes nothing. The message is already right.
-                String.valueOf(error.getMessage()).contains("message is not modified")
+                nothingToEdit(publication, String.valueOf(error.getMessage()))
                         ? CompletableFuture.completedFuture(new JsonObject()) : CompletableFuture.failedFuture(error))
                 .thenApply(ignored -> {
             lastSuccessfulOperation = "update";
@@ -216,6 +211,12 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                         lastActionableError = safeError(error);
                     }
                 });
+    }
+
+    /** The message is already right, was deleted, or belongs to a chat that is no longer used. */
+    private boolean nothingToEdit(PublicationRef publication, String reason) {
+        return reason.contains("message is not modified") || reason.contains("message to edit not found")
+                || !publication.containerId().equals(config.chatId());
     }
 
     private boolean needsPairing() {
@@ -296,86 +297,27 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         }
         AdminPrincipal principal = new AdminPrincipal("telegram", userId,
                 from.has("username") ? from.get("username").getAsString() : userId);
-        switch (parsed.kind()) {
-            case PRIMARY -> {
-                Optional<RequestView> request = decisions.findRequest(parsed.requestId());
-                if (request.isEmpty()) {
-                    api.post("answerCallbackQuery", "{\"callback_query_id\":\"" + json(callbackId) + "\",\"text\":\"" + json(Messages.get("command.request_not_found")) + "\",\"show_alert\":true}");
-                    return;
-                }
-                RequestView current = request.get();
-                RequestAction requestedAction = requestAction(parsed.action(), current.status());
-                if (!RequestActionPolicy.allows(current.status(), requestedAction)) {
-                    api.post("answerCallbackQuery", "{\"callback_query_id\":\"" + json(callbackId) + "\",\"text\":\"" + json(Messages.get("decision.already_resolved")) + "\",\"show_alert\":true}");
-                    return;
-                }
-                ConfirmationStore.Confirmation confirmation = confirmations.issue(
-                        principal.provider(), principal.externalId(), current.id(), requestedAction, current.status());
-                String player = current.identity().exactUsername();
-                String shortId = current.id().toString().substring(0, 8);
-                String confirmText = confirmMessage(parsed.action(), player, shortId);
-                String keyboard = confirmKeyboard(confirmation.token());
-                api.post("answerCallbackQuery", "{\"callback_query_id\":\"" + json(callbackId) + "\"}");
-                api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(confirmText) + "\",\"reply_markup\":" + keyboard + "}");
+        buttons.press(parsed, principal).whenComplete((result, error) -> {
+            if (error != null) {
+                answer(callbackId, Messages.get("provider.decision_failed"));
+                return;
             }
-            case CONFIRM -> {
-                api.post("answerCallbackQuery", "{\"callback_query_id\":\"" + json(callbackId) + "\"}");
-                if (parsed.token() == null) {
-                    decisions.decide(parsed.requestId(), parsed.action(), principal, Optional.empty());
-                    return;
-                }
-                ConfirmationStore.Confirmation pending = confirmations.find(parsed.token()).orElse(null);
-                if (pending == null) {
-                    api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(Messages.get("confirm.expired")) + "\"}");
-                    return;
-                }
-                Optional<RequestView> current = decisions.findRequest(pending.requestId());
-                ConfirmationStore.ConsumeResult consumed = confirmations.consume(parsed.token(), principal.provider(),
-                        principal.externalId(), current.map(RequestView::status).orElse(null));
-                if (consumed.status() != ConfirmationStore.ConsumeStatus.CONSUMED) {
-                    String text = confirmationFailure(consumed.status(), current);
-                    api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(text) + "\"}");
-                    return;
-                }
-                executeConfirmation(pending, principal)
-                        .thenAccept(result -> api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(result.message()) + "\"}"));
-            }
-            case CANCEL -> {
-                api.post("answerCallbackQuery", "{\"callback_query_id\":\"" + json(callbackId) + "\"}");
-                UUID requestId = parsed.requestId();
-                if (parsed.token() != null) {
-                    ConfirmationStore.ConsumeResult cancelled = confirmations.cancel(parsed.token(), principal.provider(), principal.externalId());
-                    if (cancelled.status() != ConfirmationStore.ConsumeStatus.CONSUMED) {
-                        api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(confirmationFailure(cancelled.status(), Optional.empty())) + "\"}");
-                        return;
-                    }
-                    requestId = cancelled.confirmation().orElseThrow().requestId();
-                }
-                Optional<RequestView> request = requestId == null ? Optional.empty() : decisions.findRequest(requestId);
-                if (request.isPresent()) {
-                    String originalText = render(request.get());
-                    String originalKeyboard = keyboard(request.get().id(), request.get().status());
-                    api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(originalText) + "\",\"reply_markup\":" + originalKeyboard + "}");
-                } else {
-                    api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(Messages.get("confirm.cancelled")) + "\"}");
-                }
-            }
-        }
+            result.card().ifPresent(request -> edit(chatId, messageId, render(request), keyboard(request.id(), request.status())));
+            result.prompt().ifPresent(prompt -> edit(chatId, messageId, prompt.text(), confirmKeyboard(prompt)));
+            answer(callbackId, result.note());
+        });
     }
 
-    private static String confirmMessage(DecisionAction action, String player, String shortId) {
-        return switch (action) {
-            case APPROVE -> Messages.get("confirm.approve", player, shortId);
-            case DENY -> Messages.get("confirm.deny", player, shortId);
-            case BLOCK -> Messages.get("confirm.block", player, shortId);
-            case UNDO -> Messages.get("confirm.undo", player, shortId);
-        };
+    private void edit(String chatId, String messageId, String text, String keyboard) {
+        api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId)
+                + "\",\"text\":\"" + json(text) + "\",\"reply_markup\":" + keyboard + "}");
     }
 
-    private static String confirmKeyboard(DecisionAction action, UUID requestId) {
-        return "{\"inline_keyboard\":[[" +
-                "{\"text\":\"✅ " + json(Messages.get("button.confirm")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatConfirm(action, requestId)) + "\"}," +
-                "{\"text\":\"❌ " + json(Messages.get("button.cancel")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatCancel(requestId)) + "\"}]]}";
+    /** Ends the waiting animation on the button. Telegram accepts at most 200 characters here. */
+    private void answer(String callbackId, String note) {
+        String text = note.length() <= 200 ? note : note.substring(0, 199) + "\u2026";
+        api.post("answerCallbackQuery", "{\"callback_query_id\":\"" + json(callbackId) + "\""
+                + (text.isEmpty() ? "" : ",\"text\":\"" + json(text) + "\",\"show_alert\":true") + "}");
     }
 
     private void handleMessage(JsonObject message) {
@@ -444,59 +386,12 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         return api.post("sendMessage", "{\"chat_id\":\"" + json(chatId) + "\",\"text\":\"" + json(text) + "\"}");
     }
 
-    private static String confirmKeyboard(String token) {
+    private static String confirmKeyboard(RequestButtons.Prompt prompt) {
         return "{\"inline_keyboard\":[[" +
-                "{\"text\":\"✅ " + json(Messages.get("button.confirm")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatConfirmToken(token)) + "\"}," +
-                "{\"text\":\"❌ " + json(Messages.get("button.cancel")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatCancelToken(token)) + "\"}]]}";
+                "{\"text\":\"✅ " + json(Messages.get("button.confirm")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatConfirmToken(prompt.token(), prompt.requestId())) + "\"}," +
+                "{\"text\":\"❌ " + json(Messages.get("button.cancel")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatCancelToken(prompt.token(), prompt.requestId())) + "\"}]]}";
     }
 
-    private static RequestAction requestAction(DecisionAction action, RequestStatus status) {
-        if (action == DecisionAction.UNDO) return status == RequestStatus.APPROVED ? RequestAction.UNDO : RequestAction.REOPEN;
-        return switch (action) {
-            case APPROVE -> RequestAction.APPROVE;
-            case DENY -> RequestAction.DENY;
-            case BLOCK -> RequestAction.BLOCK;
-            case UNDO -> throw new IllegalStateException();
-        };
-    }
-
-    private static DecisionAction toDecisionAction(RequestAction action) {
-        return switch (action) {
-            case APPROVE -> DecisionAction.APPROVE;
-            case DENY -> DecisionAction.DENY;
-            case BLOCK -> DecisionAction.BLOCK;
-            case REOPEN, UNDO -> DecisionAction.UNDO;
-        };
-    }
-
-    private CompletionStage<AdminCommandResultView> executeConfirmation(ConfirmationStore.Confirmation confirmation,
-                                                                           AdminPrincipal principal) {
-        if (adminCommands == null) {
-            return decisions.decide(confirmation.requestId(), toDecisionAction(confirmation.action()), principal, Optional.empty())
-                    .thenApply(result -> new AdminCommandResultView(result.message()));
-        }
-        AdminCommand.Kind kind = switch (confirmation.action()) {
-            case APPROVE -> AdminCommand.Kind.APPROVE;
-            case DENY -> AdminCommand.Kind.DENY;
-            case BLOCK -> AdminCommand.Kind.BLOCK;
-            case REOPEN -> AdminCommand.Kind.REOPEN;
-            case UNDO -> AdminCommand.Kind.UNDO;
-        };
-        AdminCommand command = AdminCommand.base(kind).withRequest(RequestReference.parse(confirmation.requestId().toString()), null);
-        return adminCommands.execute(command, principal)
-                .thenApply(result -> new AdminCommandResultView(AdminResultRenderer.render(result)));
-    }
-
-    private record AdminCommandResultView(String message) {}
-
-    private static String confirmationFailure(ConfirmationStore.ConsumeStatus status, Optional<RequestView> current) {
-        return switch (status) {
-            case EXPIRED -> Messages.get("confirm.expired");
-            case STALE, MISSING_REQUEST -> current.map(TelegramApprovalInterface::render)
-                    .orElse(Messages.get("command.request_not_found"));
-            case WRONG_ACTOR, WRONG_PROVIDER, MISSING, CONSUMED -> Messages.get("provider.not_authorized_telegram");
-        };
-    }
 
     private static String render(RequestView request) {
         return ApprovalMessageRenderer.render(request);

@@ -42,7 +42,8 @@ public final class ConfirmationStore {
                                            RequestAction action, RequestStatus expectedStatus) {
         Instant created = clock.now();
         purgeExpired(created);
-        String token = UUID.randomUUID().toString().replace("-", "");
+        // Short enough to fit a Telegram button together with the request id.
+        String token = UUID.randomUUID().toString().replace("-", "").substring(16);
         Confirmation confirmation = new Confirmation(token, provider, actorId, requestId, action,
                 expectedStatus, created, created.plus(TTL));
         if (pending.size() >= MAX_PENDING) evictOldest();
@@ -88,18 +89,8 @@ public final class ConfirmationStore {
                 : ConsumeResult.of(ConsumeStatus.MISSING);
     }
 
-    public ConsumeResult cancel(String token, String provider, String actorId) {
-        Confirmation confirmation = pending.get(token);
-        if (confirmation == null) return ConsumeResult.of(ConsumeStatus.MISSING);
-        if (!confirmation.expiresAt().isAfter(clock.now())) {
-            pending.remove(token, confirmation);
-            return ConsumeResult.of(ConsumeStatus.EXPIRED);
-        }
-        if (!confirmation.provider().equals(provider)) return ConsumeResult.of(ConsumeStatus.WRONG_PROVIDER);
-        if (!confirmation.actorId().equals(actorId)) return ConsumeResult.of(ConsumeStatus.WRONG_ACTOR);
-        return pending.remove(token, confirmation)
-                ? new ConsumeResult(ConsumeStatus.CONSUMED, Optional.of(confirmation))
-                : ConsumeResult.of(ConsumeStatus.MISSING);
+    public void discard(String token) {
+        pending.remove(token);
     }
 
     private void purgeExpired(Instant now) {

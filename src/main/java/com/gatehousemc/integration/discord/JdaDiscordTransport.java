@@ -85,8 +85,9 @@ final class JdaDiscordTransport implements DiscordTransport {
             action = buttons.length > 0
                     ? action.setComponents(ActionRow.of(Arrays.asList(buttons)))
                     : action.setComponents();
-            return action.submit();
-        }).thenApply(message -> null);
+            return action.submit().<Void>thenApply(message -> null).exceptionallyCompose(error -> isGone(error)
+                    ? CompletableFuture.completedFuture(null) : CompletableFuture.failedFuture(error));
+        });
     }
 
     @Override
@@ -277,9 +278,16 @@ final class JdaDiscordTransport implements DiscordTransport {
         return DiscordApprovalInterface.actionButtons(requestId, status);
     }
 
+    /** Someone deleted the message. There is nothing left to update. */
+    static boolean isGone(Throwable error) {
+        return rootCause(error) instanceof ErrorResponseException response
+                && response.getErrorResponse() == ErrorResponse.UNKNOWN_MESSAGE;
+    }
+
     private static Throwable rootCause(Throwable error) {
         Throwable cause = error;
-        while (cause.getCause() != null) cause = cause.getCause();
+        // JDA appends a cause without information to its own errors, so stop at the error itself.
+        while (cause.getCause() != null && !(cause instanceof ErrorResponseException)) cause = cause.getCause();
         return cause;
     }
 }

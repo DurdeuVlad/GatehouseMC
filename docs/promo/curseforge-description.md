@@ -29,8 +29,8 @@ Player messages come in English, German, Spanish, French, Brazilian Portuguese, 
 | Command | What it does |
 | --- | --- |
 | <code>/gatehouse requests</code> | Who is waiting |
-| <code>/gatehouse approve / deny / block &lt;player&gt; [reason]</code> | Decide a request |
-| <code>/gatehouse undo / reopen / unblock &lt;player&gt;</code> | Change your mind |
+| <code>/gatehouse approve / deny / block NAME [reason]</code> | Decide a request |
+| <code>/gatehouse undo / reopen / unblock NAME</code> | Change your mind |
 | <code>/gatehouse setup discord / telegram</code> | Connect a chat |
 | <code>/gatehouse status</code> / <code>reload</code> | Check that everything works, reload the config |
 
@@ -48,8 +48,8 @@ Works with online mode, offline mode, and behind Velocity or Geyser with Floodga
 
 | Minecraft | Fabric | NeoForge | Forge | Gatehouse |
 | --- | --- | --- | --- | --- |
-| 1.21.1 | Yes | Yes | | 1.3.0 |
-| 1.20.1 | | | Yes | 1.3.0 |
+| 1.21.1 | Yes | Yes | | 1.3.1 |
+| 1.20.1 | | | Yes | 1.3.1 |
 | 1.14.4 to 1.21.4 | Yes | | | 1.0.2 (older feature set) |
 
 Server-side only. License: MIT, free to include in any modpack or server pack.
