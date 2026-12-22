@@ -29,8 +29,8 @@ Player messages come in English, German, Spanish, French, Brazilian Portuguese, 
 | Command | What it does |
 | --- | --- |
 | <code>/gatehouse requests</code> | Who is waiting |
-| <code>/gatehouse approve / deny / block &lt;player&gt; [reason]</code> | Decide a request |
-| <code>/gatehouse undo / reopen / unblock &lt;player&gt;</code> | Change your mind |
+| <code>/gatehouse approve / deny / block NAME [reason]</code> | Decide a request |
+| <code>/gatehouse undo / reopen / unblock NAME</code> | Change your mind |
 | <code>/gatehouse setup discord / telegram</code> | Connect a chat |
 | <code>/gatehouse status</code> / <code>reload</code> | Check that everything works, reload the config |
 
