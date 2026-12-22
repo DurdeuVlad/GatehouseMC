@@ -13,12 +13,12 @@ displayName="GatehouseMC"
 displayURL="https://github.com/DurdeuVlad/GatehouseMC"
 logoFile="assets/gatehousemc/icon.png"
 authors="GatehouseMC contributors"
-description='''Server-side whitelist workflow for offline-mode modded Minecraft servers.'''
+description='''Turns whitelist rejections into requests your staff can approve in-game, on Discord, or on Telegram. Server only.'''
 
 [[dependencies.gatehousemc]]
 modId="neoforge"
 type="required"
-versionRange="[${neo_version},)"
+versionRange="[${minimum_neo_version},)"
 ordering="NONE"
 side="SERVER"
 

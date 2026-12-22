@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+VERSION = json.loads((ROOT / ".github" / "support-matrix.json").read_text(encoding="utf-8"))["release_version"]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import resolve_target
@@ -29,34 +30,34 @@ class MatrixContractTest(unittest.TestCase):
             validate_support_matrix.validate_target(target, self.matrix["release_version"])
 
     def test_release_resolves_one_page_with_all_loader_assets(self):
-        manifest = resolve_release.resolve(self.matrix, "v1.2.1", "1.2.1")
-        self.assertEqual(manifest["tag"], "v1.2.1")
+        manifest = resolve_release.resolve(self.matrix, f"v{VERSION}", VERSION)
+        self.assertEqual(manifest["tag"], f"v{VERSION}")
         self.assertEqual([target["loader"] for target in manifest["targets"]], ["fabric", "forge", "neoforge"])
         self.assertEqual(
             [target["artifact_name"] for target in manifest["targets"]],
             [
-                "gatehousemc-fabric-mc1.21.1-1.2.1.jar",
-                "gatehousemc-forge-mc1.20.1-1.2.1.jar",
-                "gatehousemc-neoforge-mc1.21.1-1.2.1.jar",
+                f"gatehousemc-fabric-mc1.21.1-{VERSION}.jar",
+                f"gatehousemc-forge-mc1.20.1-{VERSION}.jar",
+                f"gatehousemc-neoforge-mc1.21.1-{VERSION}.jar",
             ],
         )
 
     def test_release_rejects_loader_qualified_tag(self):
         with self.assertRaises(ValueError):
-            resolve_release.resolve(self.matrix, "v1.2.1-fabric-mc1.21.1", "1.2.1")
+            resolve_release.resolve(self.matrix, f"v{VERSION}-fabric-mc1.21.1", VERSION)
 
     def test_resolver_requires_ready_target(self):
-        target = resolve_target.resolve_matrix(self.matrix, "1.2.1", "fabric", "1.21.1", True)
+        target = resolve_target.resolve_matrix(self.matrix, VERSION, "fabric", "1.21.1", True)
         self.assertEqual(target["id"], "fabric-1.21.1")
         with self.assertRaises(SystemExit):
-            resolve_target.resolve_matrix(self.matrix, "1.2.1", "fabric", "1.14.4", True)
+            resolve_target.resolve_matrix(self.matrix, VERSION, "fabric", "1.14.4", True)
 
     def test_resolver_rejects_wrong_version(self):
         with self.assertRaises(SystemExit):
             resolve_target.resolve_matrix(self.matrix, "1.0.1", "fabric", "1.21.1", False)
 
     def test_branch_metadata_matches_current_target(self):
-        target = resolve_target.resolve_matrix(self.matrix, "1.2.1", "fabric", "1.21.1", True)
+        target = resolve_target.resolve_matrix(self.matrix, VERSION, "fabric", "1.21.1", True)
         props = validate_branch_metadata.parse_properties(
             (ROOT / "gradle.properties").read_text(encoding="utf-8")
         )

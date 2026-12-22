@@ -35,7 +35,7 @@ class TelegramApprovalInterfaceTest {
         assertEquals("chat1", ref.containerId());
         assertEquals("42", ref.messageId());
         assertTrue(transport.lastPayload.contains("TestPlayer"));
-        assertTrue(transport.lastPayload.contains("OFFLINE / UNAUTHENTICATED"));
+        assertTrue(transport.lastPayload.contains("offline mode, not verified"));
         assertTrue(transport.lastPayload.contains("wr:a:" + requestId));
     }
 

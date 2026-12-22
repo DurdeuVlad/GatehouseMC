@@ -13,11 +13,19 @@ public final class ApprovalMessageRenderer {
     public static String render(RequestView request) {
         return Messages.get("request.title") + "\n" +
                 Messages.get("request.player") + ": " + request.identity().exactUsername() + "\n" +
-                Messages.get("request.offline_uuid") + ": " + request.identity().offlineUuid() + "\n" +
-                Messages.get("request.identity") + "\n" +
+                Messages.get("request.uuid") + ": " + request.identity().uuid() + "\n" +
+                Messages.get(identityKey(request)) + "\n" +
                 Messages.get("request.attempts") + ": " + request.attemptCount() + "\n" +
                 Messages.get("request.id") + ": " + request.id() + "\n" +
                 Messages.get("request.status") + ": " + request.status() + terminalMetadata(request);
+    }
+
+    private static String identityKey(RequestView request) {
+        return switch (request.identity().origin()) {
+            case OFFLINE -> "request.identity";
+            case ONLINE -> "request.identity.online";
+            case BEDROCK -> "request.identity.bedrock";
+        };
     }
 
     private static String terminalMetadata(RequestView request) {

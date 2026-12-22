@@ -14,7 +14,12 @@ public record ModConfig(Requests requests, Database database, Routing routing, D
                 Minecraft.fromLegacy(requests.commandPermissionLevel()), language);
     }
 
-    public record Minecraft(int viewPermissionLevel, int decisionPermissionLevel, int managePermissionLevel) {
+    public record Minecraft(int viewPermissionLevel, int decisionPermissionLevel, int managePermissionLevel,
+                            boolean notifyStaff) {
+        public Minecraft(int viewPermissionLevel, int decisionPermissionLevel, int managePermissionLevel) {
+            this(viewPermissionLevel, decisionPermissionLevel, managePermissionLevel, true);
+        }
+
         public Minecraft {
             if (viewPermissionLevel < 0 || viewPermissionLevel > 4
                     || decisionPermissionLevel < 0 || decisionPermissionLevel > 4

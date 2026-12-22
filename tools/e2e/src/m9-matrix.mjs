@@ -293,6 +293,22 @@ async function inspectDatabase() {
   }
 }
 
+async function decision(commandText) {
+  const response = await rcon(commandText)
+  check(`RCON answers "${commandText}"`, response.trim() !== '' && !/not found|failed|unknown|not available|could not/i.test(response), { response })
+}
+
+async function waitForStatus(expected, timeout = 20_000) {
+  const deadline = Date.now() + timeout
+  let status
+  while (Date.now() < deadline) {
+    status = await rcon('gatehouse status')
+    if (expected.test(status)) return status
+    await sleep(500)
+  }
+  throw new Error(`status did not match ${expected}; last status: ${status}`)
+}
+
 async function main() {
   check('RCON is configured for the matrix', Boolean(rconPassword && rconPort))
   check('server is the requested loader/version', Boolean(loader && version), { loader, version })
@@ -313,58 +329,58 @@ async function main() {
   })
 
   const pendingResponse = await rcon('gatehouse requests pending', 5_000)
-  check('pending request query is accepted', !/unknown or incomplete|invalid command|error/i.test(pendingResponse), {
-    response: pendingResponse,
-    note: pendingResponse
-      ? 'RCON returned command output'
-      : 'Minecraft RCON returned no asynchronous command output; durable state and player behavior are verified below'
-  })
-  // Exact usernames are valid request references. Using one here keeps the
-  // matrix independent of RCON's inability to stream async command feedback.
+  check('RCON lists the waiting player', pendingResponse.includes(username), { response: pendingResponse })
   const reference = username
 
-  await rcon(`gatehouse deny ${username} m9-deny`)
+  await decision(`gatehouse deny ${username} m9-deny`)
   const deniedReconnect = await waitForClient('rejected', (result) => /denied|cooldown|try again|request/i.test(result.reason ?? ''))
   check('denied reconnect is rejected with cooldown semantics', true, { result: deniedReconnect.result })
 
-  await rcon(`gatehouse reopen ${reference} m9-reopen-denied`)
+  await decision(`gatehouse reopen ${reference} m9-reopen-denied`)
   const reopenedDenied = await waitForClient('rejected', (result) => /pending|submitted|administrator|approve/i.test(result.reason ?? ''))
   check('reopen returns the request to pending', true, { result: reopenedDenied.result })
-  await rcon(`gatehouse approve ${reference} m9-approve`)
+  await decision(`gatehouse approve ${reference} m9-approve`)
   const approvedEntry = await waitForWhitelist(true)
   check('approval writes the exact offline profile to vanilla whitelist', approvedEntry?.name === username
     && String(approvedEntry.uuid).toLowerCase() === offlineUuid(username), { entry: approvedEntry })
   const joined = await runClient('joined')
   check('approved offline client joins', joined.code === 0 && joined.result.status === 'joined', { result: joined.result })
 
-  await rcon(`gatehouse undo ${reference} m9-undo`)
+  await decision(`gatehouse undo ${reference} m9-undo`)
   await waitForWhitelist(false)
   const undoneReconnect = await waitForClient('rejected', (result) => /pending|submitted|administrator|approve/i.test(result.reason ?? ''))
   check('undo returns the workflow to pending and removes whitelist access', true, { result: undoneReconnect.result })
 
-  await rcon(`gatehouse block ${reference} m9-block`)
+  await decision(`gatehouse block ${reference} m9-block`)
   const blockedReconnect = await waitForClient('rejected', (result) => /blocked|whitelist|request/i.test(result.reason ?? ''))
   check('blocked reconnect is rejected without creating access', true, { result: blockedReconnect.result })
 
-  await rcon(`gatehouse reopen ${reference} m9-reopen-blocked`)
+  await decision(`gatehouse reopen ${reference} m9-reopen-blocked`)
   const reopenedReconnect = await waitForClient('rejected', (result) => /request|administrator|approve|pending/i.test(result.reason ?? ''))
   check('reopening a block removes the active block', true, { result: reopenedReconnect.result })
 
-  const status = await rcon('gatehouse status')
-  check('status command is accepted', !/unknown or incomplete|invalid command|error/i.test(status), {
-    status,
-    note: status ? 'RCON returned runtime status' : 'loader RCON returned no feedback payload'
-  })
-  await rcon('gatehouse reload')
-  await sleep(2_000)
-  const reloadedStatus = await rcon('gatehouse status')
-  check('reload leaves a healthy runtime', !/unknown or incomplete|invalid command|error/i.test(reloadedStatus), {
-    status: reloadedStatus,
-    note: reloadedStatus ? 'RCON returned runtime status' : 'loader RCON returned no feedback payload'
-  })
+  const healthy = /is working/i
+  check('status names the running version', true, { status: await waitForStatus(healthy) })
+
+  const reload = await rcon('gatehouse reload')
+  check('reload succeeds', /reloaded/i.test(reload), { response: reload })
+  await waitForStatus(healthy)
+
+  const configPath = path.join(serverDirectory, 'config', 'gatehousemc', 'config.json')
+  const goodConfig = fs.readFileSync(configPath, 'utf8')
+  fs.writeFileSync(configPath, goodConfig.slice(0, -10))
+  const rejectedReload = await rcon('gatehouse reload')
+  check('reload with a broken config changes nothing', /nothing was changed.*config\.json/i.test(rejectedReload), { response: rejectedReload })
+  await waitForStatus(healthy)
 
   await stopServer()
   await restartServer()
+  const failedStart = await waitForStatus(/could not start/i)
+  check('a broken config at startup is explained', true, { status: failedStart })
+  fs.writeFileSync(configPath, goodConfig)
+  const recovery = await rcon('gatehouse reload')
+  check('a fixed config recovers without a restart', /reloaded/i.test(recovery), { response: recovery })
+  await waitForStatus(healthy)
   const resumed = await waitForClient('rejected', (result) => /request|administrator|approve|pending/i.test(result.reason ?? ''))
   check('restart preserves the durable pending request', true, { result: resumed.result })
   await stopServer()

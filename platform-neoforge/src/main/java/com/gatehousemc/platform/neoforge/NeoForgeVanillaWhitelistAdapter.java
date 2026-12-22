@@ -23,7 +23,7 @@ public final class NeoForgeVanillaWhitelistAdapter implements VanillaWhitelistPo
         return onServerThread(() -> {
             boolean allowed = server.getPlayerList().getWhiteList().isWhiteListed(profile(identity));
             if (!allowed && server.usesAuthentication()) {
-                allowed = server.getPlayerList().getWhiteList().isWhiteListed(new GameProfile(identity.offlineUuid(), identity.exactUsername()));
+                allowed = server.getPlayerList().getWhiteList().isWhiteListed(new GameProfile(identity.uuid(), identity.exactUsername()));
             }
             return allowed;
         });
@@ -43,7 +43,7 @@ public final class NeoForgeVanillaWhitelistAdapter implements VanillaWhitelistPo
         return onServerThread(() -> {
             server.getPlayerList().getWhiteList().remove(profile(identity));
             if (server.usesAuthentication()) {
-                server.getPlayerList().getWhiteList().remove(new GameProfile(identity.offlineUuid(), identity.exactUsername()));
+                server.getPlayerList().getWhiteList().remove(new GameProfile(identity.uuid(), identity.exactUsername()));
             }
             saveWhitelist();
             return null;
@@ -51,13 +51,14 @@ public final class NeoForgeVanillaWhitelistAdapter implements VanillaWhitelistPo
     }
 
     private GameProfile profile(PlayerIdentity identity) {
-        if (server.usesAuthentication() && server.getProfileCache() != null) {
+        // Only requests recorded by Gatehouse 1.2 on an online-mode server lack the real UUID.
+        if (identity.origin() == PlayerIdentity.Origin.OFFLINE && server.usesAuthentication() && server.getProfileCache() != null) {
             java.util.Optional<GameProfile> cached = server.getProfileCache().get(identity.exactUsername());
             if (cached.isPresent()) {
                 return cached.get();
             }
         }
-        return new GameProfile(identity.offlineUuid(), identity.exactUsername());
+        return new GameProfile(identity.uuid(), identity.exactUsername());
     }
 
     private void saveWhitelist() {

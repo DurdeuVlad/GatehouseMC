@@ -6,6 +6,7 @@ import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.port.ClockPort;
+import com.gatehousemc.port.StaffNotifier;
 import com.gatehousemc.port.WorkflowRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,9 +23,16 @@ public final class WhitelistRequestService {
     private final ClockPort clock;
     private final Duration denialCooldown;
     private final RequestAdmissionCache cache;
+    private final StaffNotifier staff;
 
     public WhitelistRequestService(WorkflowRepository repository, ClockPort clock, Duration denialCooldown,
                                    RequestAdmissionCache cache) {
+        this(repository, clock, denialCooldown, cache, StaffNotifier.NONE);
+    }
+
+    public WhitelistRequestService(WorkflowRepository repository, ClockPort clock, Duration denialCooldown,
+                                   RequestAdmissionCache cache, StaffNotifier staff) {
+        this.staff = Objects.requireNonNull(staff, "staff");
         this.repository = Objects.requireNonNull(repository, "repository");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.denialCooldown = Objects.requireNonNull(denialCooldown, "denialCooldown");
@@ -51,7 +59,18 @@ public final class WhitelistRequestService {
             }
         }
         if (outcome.state() != AttemptState.DEGRADED) cache.markDegraded(false);
+        if (outcome.state() == AttemptState.CREATED) outcome.request().ifPresent(this::announce);
         return outcome;
+    }
+
+    private void announce(WhitelistRequest request) {
+        LOGGER.info("{} asked to join. Approve with: /gatehouse approve {}",
+                request.identity().exactUsername(), request.identity().exactUsername());
+        try {
+            staff.requestCreated(request);
+        } catch (RuntimeException error) {
+            LOGGER.warn("Could not notify online staff about a new request", error);
+        }
     }
 
     public RequestAdmissionCache cache() {

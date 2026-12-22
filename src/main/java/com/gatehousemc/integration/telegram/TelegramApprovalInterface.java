@@ -8,6 +8,7 @@ import com.gatehousemc.application.admin.RequestActionPolicy;
 import com.gatehousemc.application.admin.AdminCommand;
 import com.gatehousemc.application.admin.AdminCommandService;
 import com.gatehousemc.application.admin.RequestReference;
+import com.gatehousemc.application.admin.SetupService;
 import com.gatehousemc.application.admin.AdminCommandParser;
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminResultRenderer;
@@ -15,6 +16,7 @@ import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.*;
 import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.integration.common.ApprovalMessageRenderer;
+import com.gatehousemc.integration.common.ErrorText;
 import com.gatehousemc.integration.common.CallbackActionParser;
 import com.gatehousemc.integration.common.CallbackActionParser.ParsedCallback;
 import com.gatehousemc.integration.common.CallbackActionParser.CallbackKind;
@@ -45,6 +47,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     private volatile ExecutorService poller;
     private volatile boolean running;
     private volatile long offset;
+    private volatile String botUsername;
     private volatile String lastSuccessfulOperation = "";
     private volatile String lastActionableError = "";
 
@@ -101,7 +104,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         TelegramTransport current = api;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Telegram is unavailable"));
         String payload = "{\"chat_id\":\"" + json(config.chatId())
-                + "\",\"text\":\"GatehouseMC provider test — delivery is working.\"}";
+                + "\",\"text\":\"GatehouseMC provider test: delivery is working.\"}";
         return current.post("sendMessage", payload)
                 .thenRun(() -> { lastSuccessfulOperation = "provider test"; lastActionableError = ""; })
                 .whenComplete((ignored, error) -> {
@@ -119,12 +122,13 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
             lastActionableError = "provider is intentionally disabled";
             return;
         }
-        if (config.token() == null || config.token().isBlank() || config.chatId().isBlank()
-                || (config.principals().isEmpty() && config.allowedUserIds().isEmpty())) {
+        if (config.token() == null || config.token().isBlank()) {
             health = ProviderHealth.SETUP_REQUIRED;
-            lastActionableError = "configure the Telegram token, chat, and at least one administrator principal";
+            lastActionableError = "the bot token is missing";
             return;
         }
+        // Without a chat or a manager the bot still listens, so that a setup code can be sent to it.
+        if (needsPairing()) lastActionableError = "no chat has been chosen yet";
         if (api == null) api = new TelegramApiClient(config.token());
         TelegramTransport currentApi = api;
         currentApi.post("setMyCommands", "{\"commands\":[{\"command\":\"gatehouse\",\"description\":\"Gatehouse administration and whitelist requests\"}]}")
@@ -136,10 +140,14 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                     }
                     return null;
                 });
+        currentApi.post("getMe", "{}").thenAccept(body -> {
+            JsonObject bot = body.getAsJsonObject("result");
+            if (bot.has("username")) botUsername = bot.get("username").getAsString();
+        }).exceptionally(error -> null);
         running = true;
-        health = ProviderHealth.STARTING;
+        health = needsPairing() ? ProviderHealth.SETUP_REQUIRED : ProviderHealth.STARTING;
         poller = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "whitelistrequest-telegram");
+            Thread thread = new Thread(runnable, "gatehousemc-telegram");
             thread.setDaemon(true);
             return thread;
         });
@@ -174,7 +182,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     public CompletionStage<PublicationRef> publish(RequestView request) {
         TelegramTransport current = api;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Telegram is stopped"));
-        String payload = "{\"chat_id\":\"" + json(config.chatId()) + "\",\"text\":\"" + json(render(request)) + "\",\"reply_markup\":" + keyboard(request.id(), false) + "}";
+        String payload = "{\"chat_id\":\"" + json(config.chatId()) + "\",\"text\":\"" + json(render(request)) + "\",\"reply_markup\":" + keyboard(request.id(), request.status()) + "}";
         return current.post("sendMessage", payload).thenApply(body -> {
             JsonObject message = body.getAsJsonObject("result");
             lastSuccessfulOperation = "publish";
@@ -192,8 +200,12 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     public CompletionStage<Void> update(PublicationRef publication, RequestView request) {
         TelegramTransport current = api;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Telegram is stopped"));
-        String payload = "{\"chat_id\":\"" + json(publication.containerId()) + "\",\"message_id\":\"" + json(publication.messageId()) + "\",\"text\":\"" + json(render(request)) + "\",\"reply_markup\":" + keyboard(request.id(), request.status().isTerminal()) + "}";
-        return current.post("editMessageText", payload).thenApply(ignored -> {
+        String payload = "{\"chat_id\":\"" + json(publication.containerId()) + "\",\"message_id\":\"" + json(publication.messageId()) + "\",\"text\":\"" + json(render(request)) + "\",\"reply_markup\":" + keyboard(request.id(), request.status()) + "}";
+        return current.post("editMessageText", payload).exceptionallyCompose(error ->
+                // Telegram rejects an edit that changes nothing. The message is already right.
+                String.valueOf(error.getMessage()).contains("message is not modified")
+                        ? CompletableFuture.completedFuture(new JsonObject()) : CompletableFuture.failedFuture(error))
+                .thenApply(ignored -> {
             lastSuccessfulOperation = "update";
             lastActionableError = "";
             return null;
@@ -206,13 +218,48 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                 });
     }
 
+    private boolean needsPairing() {
+        return config.chatId().isBlank() || (config.principals().isEmpty() && config.allowedUserIds().isEmpty());
+    }
+
+    @Override
+    public Optional<String> botLink() {
+        String username = botUsername;
+        return username == null || health == ProviderHealth.STOPPED
+                ? Optional.empty() : Optional.of("https://t.me/" + username);
+    }
+
+    /**
+     * Setup codes arrive as "/start CODE" from the t.me link, or as "/gatehouse setup bind CODE".
+     * Open to everyone: only someone who can run setup in the game has a valid code.
+     */
+    static Optional<String> parseSetupCode(String text) {
+        String[] words = text.trim().split("\\s+");
+        if (words.length == 2 && (words[0].equals("/start") || words[0].startsWith("/start@"))) return Optional.of(words[1]);
+        if (words.length < 4 || !(words[0].equals("/gatehouse") || words[0].startsWith("/gatehouse@"))) return Optional.empty();
+        if (!words[1].equalsIgnoreCase("setup") || !words[2].equalsIgnoreCase("bind")) return Optional.empty();
+        return Optional.of(words[words.length - 1]);
+    }
+
+    private void pair(String chatId, String userId, String code) {
+        if (adminCommands == null || !commandRateLimiter.allow("telegram", userId, true).allowed()) return;
+        AdminCommandResult result = adminCommands.pair(
+                new SetupService.Pairing("telegram", code, userId, "", chatId, chatId.equals(userId)));
+        // The reload closes this connection, so the answer has to be delivered first.
+        sendText(chatId, result.message()).whenComplete((sent, error) -> {
+            if (result.succeeded()) adminCommands.reloadAfterPairing();
+        });
+    }
+
     private void pollLoop() {
+        long retrySeconds = 2;
         while (running) {
             try {
                 String payload = "{\"timeout\":20,\"offset\":" + offset + ",\"allowed_updates\":[\"callback_query\",\"message\"]}";
                 JsonArray updates = api.post("getUpdates", payload).join().getAsJsonArray("result");
                 if (!running) return;
-                health = ProviderHealth.HEALTHY;
+                retrySeconds = 2;
+                health = needsPairing() ? ProviderHealth.SETUP_REQUIRED : ProviderHealth.HEALTHY;
                 updates.forEach(update -> {
                     JsonObject value = update.getAsJsonObject();
                     offset = Math.max(offset, value.get("update_id").getAsLong() + 1);
@@ -223,7 +270,8 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                 if (!running) return;
                 health = ProviderHealth.DEGRADED;
                 lastActionableError = safeError(error);
-                try { TimeUnit.SECONDS.sleep(2); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+                try { TimeUnit.SECONDS.sleep(retrySeconds); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+                retrySeconds = Math.min(60, retrySeconds * 2);
             }
         }
     }
@@ -306,7 +354,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                 Optional<RequestView> request = requestId == null ? Optional.empty() : decisions.findRequest(requestId);
                 if (request.isPresent()) {
                     String originalText = render(request.get());
-                    String originalKeyboard = keyboard(request.get().id(), request.get().status().isTerminal());
+                    String originalKeyboard = keyboard(request.get().id(), request.get().status());
                     api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(originalText) + "\",\"reply_markup\":" + originalKeyboard + "}");
                 } else {
                     api.post("editMessageText", "{\"chat_id\":\"" + json(chatId) + "\",\"message_id\":\"" + json(messageId) + "\",\"text\":\"" + json(Messages.get("confirm.cancelled")) + "\"}");
@@ -333,9 +381,14 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     private void handleMessage(JsonObject message) {
         if (!message.has("text") || !message.has("chat") || !message.has("from")) return;
         String chatId = message.getAsJsonObject("chat").get("id").getAsString();
-        if (!config.chatId().equals(chatId)) return;
         JsonObject from = message.getAsJsonObject("from");
         String userId = from.get("id").getAsString();
+        Optional<String> setupCode = parseSetupCode(message.get("text").getAsString());
+        if (setupCode.isPresent()) {
+            pair(chatId, userId, setupCode.get());
+            return;
+        }
+        if (!config.chatId().equals(chatId)) return;
         if (!authorizedUser(userId)) return;
         Optional<String> commandText = parseGatehouseMessage(message.get("text").getAsString());
         if (commandText.isEmpty() || adminCommands == null) return;
@@ -347,6 +400,11 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         ExternalCommandRateLimiter.Decision commandRate = commandRateLimiter.allow("telegram", userId, isMutating(command));
         if (!commandRate.allowed()) {
             sendText(chatId, "Rate limited; retry in " + Math.max(1, commandRate.retryAfter().toSeconds()) + "s.");
+            return;
+        }
+        if (command.kind() == AdminCommand.Kind.SETUP_PROVIDER && !chatId.equals(userId)) {
+            // The answer holds a code that makes its user a manager, so a group must not see it.
+            sendText(chatId, Messages.get("setup.not_in_group"));
             return;
         }
         AdminPrincipal principal = new AdminPrincipal("telegram", userId,
@@ -382,8 +440,8 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         return Optional.empty();
     }
 
-    private void sendText(String chatId, String text) {
-        api.post("sendMessage", "{\"chat_id\":\"" + json(chatId) + "\",\"text\":\"" + json(text) + "\"}");
+    private CompletableFuture<JsonObject> sendText(String chatId, String text) {
+        return api.post("sendMessage", "{\"chat_id\":\"" + json(chatId) + "\",\"text\":\"" + json(text) + "\"}");
     }
 
     private static String confirmKeyboard(String token) {
@@ -444,13 +502,22 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         return ApprovalMessageRenderer.render(request);
     }
 
-    private static String keyboard(UUID requestId, boolean disabled) {
-        if (disabled) return "{\"inline_keyboard\":[]}";
-        return "{\"inline_keyboard\":[[" +
-                "{\"text\":\"✅ " + json(Messages.get("button.approve")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatPrimary(DecisionAction.APPROVE, requestId)) + "\"}," +
-                "{\"text\":\"❌ " + json(Messages.get("button.deny")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatPrimary(DecisionAction.DENY, requestId)) + "\"}," +
-                "{\"text\":\"🚫 " + json(Messages.get("button.block")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatPrimary(DecisionAction.BLOCK, requestId)) + "\"}]," +
-                "[{\"text\":\"↩ " + json(Messages.get("button.undo")) + "\",\"callback_data\":\"" + json(CallbackActionParser.formatPrimary(DecisionAction.UNDO, requestId)) + "\"}]]}";
+    /** The actions that make sense in this state; none while a decision is being applied. */
+    private static String keyboard(UUID requestId, RequestStatus status) {
+        String rows = switch (status) {
+            case PENDING -> "[" + button("✅", "button.approve", DecisionAction.APPROVE, requestId)
+                    + "," + button("❌", "button.deny", DecisionAction.DENY, requestId)
+                    + "," + button("🚫", "button.block", DecisionAction.BLOCK, requestId) + "]";
+            case APPROVED -> "[" + button("↩", "button.undo", DecisionAction.UNDO, requestId) + "]";
+            case DENIED, BLOCKED -> "[" + button("↩", "button.reopen", DecisionAction.UNDO, requestId) + "]";
+            case RESOLVING -> "";
+        };
+        return "{\"inline_keyboard\":[" + rows + "]}";
+    }
+
+    private static String button(String icon, String label, DecisionAction action, UUID requestId) {
+        return "{\"text\":\"" + icon + " " + json(Messages.get(label)) + "\",\"callback_data\":\""
+                + json(CallbackActionParser.formatPrimary(action, requestId)) + "\"}";
     }
 
     private static String json(String value) {
@@ -458,9 +525,6 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     }
 
     private String safeError(Throwable error) {
-        Throwable cause = error;
-        while (cause.getCause() != null) cause = cause.getCause();
-        String message = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
-        return config.token() == null || config.token().isBlank() ? message : message.replace(config.token(), "[redacted]");
+        return ErrorText.of(error, config.token());
     }
 }

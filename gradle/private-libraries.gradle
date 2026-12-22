@@ -1,0 +1,57 @@
+// Packs SQLite JDBC, JDA, and everything JDA needs as plain resources under
+// META-INF/libraries. The mod loader never sees them as mods or modules, so no
+// other mod can clash with them. com.gatehousemc.libs.PrivateLibraries unpacks
+// and loads them at runtime in an isolated class loader.
+configurations {
+    privateLibraries {
+        canBeConsumed = false
+        canBeResolved = true
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                    objects.named(TargetJvmEnvironment, TargetJvmEnvironment.STANDARD_JVM))
+        }
+        // Supplied by Minecraft on every supported version.
+        exclude group: "org.slf4j"
+        exclude group: "com.google.code.gson"
+        // Voice only. Gatehouse sends text and buttons.
+        exclude group: "club.minnced"
+        exclude group: "com.google.crypto.tink"
+        exclude group: "com.google.protobuf"
+        // Compile-time annotations.
+        exclude group: "org.jetbrains", module: "annotations"
+        exclude group: "com.google.code.findbugs"
+        exclude group: "com.google.errorprone"
+    }
+}
+
+dependencies {
+    privateLibraries "org.xerial:sqlite-jdbc:${sqlite_version}"
+    privateLibraries "net.dv8tion:JDA:${jda_version}"
+}
+
+def privateLibraryResources = tasks.register("privateLibraryResources") {
+    def libraries = configurations.privateLibraries
+    def outputDirectory = layout.buildDirectory.dir("private-libraries")
+    inputs.files(libraries)
+    outputs.dir(outputDirectory)
+    doLast {
+        def root = outputDirectory.get().asFile
+        root.deleteDir()
+        def target = new File(root, "META-INF/libraries")
+        target.mkdirs()
+        def index = libraries.files.sort { it.name }.collect { jar ->
+            java.nio.file.Files.copy(jar.toPath(), new File(target, jar.name).toPath())
+            def digest = java.security.MessageDigest.getInstance("SHA-256").digest(jar.bytes)
+            "${digest.encodeHex()} ${jar.name}"
+        }
+        if (index.isEmpty()) throw new GradleException("No private libraries were resolved")
+        new File(target, "index.txt").setText(index.join("\n") + "\n", "UTF-8")
+    }
+}
+
+tasks.named("jar") {
+    from(privateLibraryResources)
+}

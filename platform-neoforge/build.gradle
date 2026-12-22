@@ -39,50 +39,14 @@ dependencies {
         exclude group: "net.dv8tion", module: "JDA"
         exclude group: "org.slf4j", module: "slf4j-api"
     }
-    // NeoForge's Jar-in-Jar loader keeps third-party libraries isolated from
-    // Minecraft's module layer. Gson and SLF4J are supplied by Minecraft/
-    // NeoForge, so exclude them from JDA instead of shipping duplicate modules.
-    // NeoForge's Jar-in-Jar loader turns embedded jars into JPMS modules.
-    // When another mod (such as grieflogger) shades sqlite-jdbc into its root jar,
-    // shipping sqlite-jdbc via jarJar creates a fatal JPMS split-package collision
-    // (both modules export org.sqlite.date to downstream modules).
-    // Instead of jarJar, we bundle sqlite-jdbc as an internal resource library
-    // under META-INF/libraries/sqlite-jdbc.jar. SqliteDatabase dynamically loads
-    // it via URLClassLoader if org.sqlite.JDBC is not already available on the
-    // classpath, completely avoiding module layer export collisions.
+    // Compile against these; the published jar carries them through private-libraries.gradle.
     implementation("org.xerial:sqlite-jdbc:${sqlite_version}")
     implementation("net.dv8tion:JDA:${jda_version}") {
         exclude group: "org.slf4j", module: "slf4j-api"
         exclude group: "com.google.code.gson", module: "gson"
     }
-    // NeoForge Jar-in-Jar selects direct coordinates. Keep JDA's complete
-    // runtime graph explicit so enabling Discord does not depend on a library
-    // being present in a particular server distribution. Gson and SLF4J are
-    // intentionally omitted because Minecraft/NeoForge supplies them.
-    jarJar "net.dv8tion:JDA:${jda_version}"
-    jarJar "net.sf.trove4j:core:3.1.0"
-    jarJar "com.fasterxml.jackson.core:jackson-core:2.22.0"
-    jarJar "com.fasterxml.jackson.core:jackson-databind:2.22.0"
-    jarJar "com.fasterxml.jackson.core:jackson-annotations:2.22"
-    // Tink and Protobuf are transitive voice dependencies of JDA. They are not
-    // used by GatehouseMC (which only uses text/interactions) and bundling
-    // protobuf breaks NeoForge's JPMS module layer when mods like grieflogger
-    // export com.google.protobuf packages.
-    jarJar "com.neovisionaries:nv-websocket-client:2.14"
-    jarJar "com.squareup.okhttp3:okhttp-jvm:5.4.0"
-    jarJar "org.jetbrains.kotlin:kotlin-stdlib:2.2.21"
-    jarJar "org.jetbrains:annotations:13.0"
-    jarJar "com.squareup.okio:okio:3.17.0"
-    jarJar "com.squareup.okio:okio-jvm:3.17.0"
-    jarJar "club.minnced:opus-java:1.1.1"
-    jarJar "club.minnced:opus-java-api:1.1.1"
-    jarJar "club.minnced:opus-java-natives:1.1.1"
-    // nv-websocket-client already carries the JNA package used by this JDA
-    // graph. Adding the standalone JNA module as well breaks NeoForge's module
-    // layer with a duplicate com.sun.jna.win32 export.
-    jarJar "org.apache.commons:commons-collections4:4.5.0"
     // NeoForge 1.21.1 is below 1.21.8, so userdev needs these non-Minecraft
-    // libraries on every development run in addition to Jar-in-Jar packaging.
+    // libraries on every development run in addition to the packaged copies.
     additionalRuntimeClasspath "org.xerial:sqlite-jdbc:${sqlite_version}"
     additionalRuntimeClasspath("net.dv8tion:JDA:${jda_version}") {
         exclude group: "org.slf4j", module: "slf4j-api"
@@ -95,11 +59,11 @@ dependencies {
 }
 
 processResources {
-    inputs.properties(version: project.version, neo_version: project.neoforge_version,
+    inputs.properties(version: project.version, minimum_neo_version: project.minimum_neoforge_version,
             minecraft_version: project.neoforge_mc_version,
             minecraft_version_range: project.neoforge_minecraft_version_range)
     filesMatching("META-INF/neoforge.mods.toml") {
-        expand version: project.version, neo_version: project.neoforge_version,
+        expand version: project.version, minimum_neo_version: project.minimum_neoforge_version,
                 minecraft_version: project.neoforge_mc_version,
                 minecraft_version_range: project.neoforge_minecraft_version_range
     }
@@ -108,12 +72,10 @@ processResources {
 jar {
     archiveClassifier = ""
     from project(":core").sourceSets.main.output
-    from(configurations.additionalRuntimeClasspath.filter { it.name.startsWith("sqlite-jdbc-") }) {
-        into("META-INF/libraries")
-        rename { "sqlite-jdbc.jar" }
-    }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+apply from: "../gradle/private-libraries.gradle"
 
 test {
     useJUnitPlatform()

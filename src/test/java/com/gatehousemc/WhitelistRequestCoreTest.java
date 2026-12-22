@@ -47,7 +47,7 @@ class WhitelistRequestCoreTest {
             assertEquals(1, repository.findByStatus(Optional.of(RequestStatus.PENDING), 10).size());
             WhitelistRequest request = repository.findActiveByName("alice").orElseThrow();
             assertEquals("Alice", request.identity().exactUsername());
-            assertEquals(first.offlineUuid(), request.identity().offlineUuid());
+            assertEquals(first.uuid(), request.identity().uuid());
             assertEquals(2, request.attemptCount());
             assertEquals(2, repository.readyOutbox(NOW, 10).size());
         }

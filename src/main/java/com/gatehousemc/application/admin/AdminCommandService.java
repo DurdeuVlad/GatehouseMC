@@ -1,11 +1,13 @@
 package com.gatehousemc.application.admin;
 
 import com.gatehousemc.application.DecisionService;
+import com.gatehousemc.application.GatehouseStatusService;
 import com.gatehousemc.domain.AdminPrincipal;
 import com.gatehousemc.domain.DecisionAction;
 import com.gatehousemc.domain.DecisionOutcome;
 import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.domain.WhitelistRequest;
+import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.port.WorkflowRepository;
 
 import java.util.List;
@@ -77,9 +79,11 @@ public final class AdminCommandService {
                 case ADMIN_LIST -> complete(adminList(command));
                 case ADMIN_ADD -> complete(adminAdd(command, actor));
                 case ADMIN_REMOVE -> complete(adminRemove(command, actor));
-                case SETUP_STATUS -> complete(setup == null ? unavailable() : setup.status());
-                case SETUP_PROVIDER -> complete(setup == null ? unavailable() : setup.issue(command.provider().orElseThrow()));
-                case SETUP_BIND -> complete(setup == null ? unavailable() : setup.bind(command.provider().orElseThrow(), command.topic().orElseThrow()));
+                case SETUP_STATUS -> complete(setup == null ? unavailable() : setup.status(provider -> runtimeControl.botLink(provider).isPresent()));
+                case SETUP_PROVIDER -> complete(setup == null ? unavailable() : setup.guide(command.provider().orElseThrow(),
+                        runtimeControl == null ? Optional.empty() : runtimeControl.botLink(command.provider().orElseThrow())));
+                case SETUP_BIND -> complete(AdminCommandResult.error(AdminCommandResultCode.INVALID_ARGUMENT,
+                        Messages.get("setup.wrong_place")));
                 case SETUP_CANCEL -> complete(setup == null ? unavailable() : setup.cancel(command.provider().orElseThrow()));
                 default -> complete(AdminCommandResult.error(AdminCommandResultCode.UNAVAILABLE,
                         "This Gatehouse command is not available in the current runtime."));
@@ -90,6 +94,18 @@ public final class AdminCommandService {
             return complete(AdminCommandResult.error(AdminCommandResultCode.FAILED,
                     "Gatehouse command failed: " + error.getClass().getSimpleName()));
         }
+    }
+
+    /**
+     * Completes a setup started in the game. Anyone may call this: the one-time code is the proof.
+     * Call {@link #reloadAfterPairing()} once the answer has reached the chat.
+     */
+    public AdminCommandResult pair(SetupService.Pairing pairing) {
+        return setup == null ? unavailable() : setup.pair(pairing);
+    }
+
+    public void reloadAfterPairing() {
+        if (runtimeControl != null) runtimeControl.reload();
     }
 
     private AdminCommandResult requests(AdminCommand command) {
@@ -131,13 +147,16 @@ public final class AdminCommandService {
 
     private AdminCommandResult unblock(AdminCommand command, AdminPrincipal actor) {
         String username = command.username().orElseThrow();
-        boolean removed = decisions.unblock(username, actor, command.reason().orElse(""));
+        boolean removed = decisions.unblock(username.toLowerCase(java.util.Locale.ROOT), actor, command.reason().orElse(""));
         return removed ? AdminCommandResult.success("Unblocked " + username)
                 : AdminCommandResult.error(AdminCommandResultCode.NOT_FOUND, "No active block exists for " + username);
     }
 
     private AdminCommandResult status() {
         try {
+            Optional<GatehouseStatusService.Snapshot> snapshot =
+                    runtimeControl == null ? Optional.empty() : runtimeControl.status();
+            if (snapshot.isPresent()) return AdminCommandResult.success(StatusText.render(snapshot.get()));
             long outbox = repository.pendingOutboxCount();
             int requests = repository.findByStatus(Optional.empty(), 500).size();
             return AdminCommandResult.success("health=HEALTHY requests=" + requests + " outbox=" + outbox);
@@ -157,13 +176,15 @@ public final class AdminCommandService {
     private AdminCommandResult adminAdd(AdminCommand command, AdminPrincipal actor) {
         if (principals == null) return unavailable();
         return AdminCommandResult.success(principals.add(actor, command.provider().orElseThrow(),
-                command.principal().orElseThrow(), command.access().orElseThrow()));
+                command.principal().orElseThrow(), command.access().orElseThrow())
+                + " " + Messages.get("command.reload_to_apply"));
     }
 
     private AdminCommandResult adminRemove(AdminCommand command, AdminPrincipal actor) {
         if (principals == null) return unavailable();
         return AdminCommandResult.success(principals.remove(actor, command.provider().orElseThrow(),
-                command.principal().orElseThrow()));
+                command.principal().orElseThrow())
+                + " " + Messages.get("command.reload_to_apply"));
     }
 
     private static AdminCommandResult unavailable() {

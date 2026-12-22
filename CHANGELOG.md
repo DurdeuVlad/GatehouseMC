@@ -2,7 +2,47 @@
 
 All notable changes to **GatehouseMC** will be documented in this file.
 
-## 1.2.2 — Live request visibility and uniform command output
+## 1.3.0: Works in any modpack, and setup takes a minute
+
+**In game**
+
+- Staff who are online see each new request with buttons to approve or deny. Staff who join later are told how many players are waiting. Turn it off with `minecraft.notifyStaff`.
+- `/gatehouse status` now says in plain words what works and what does not.
+- Commands complete player names, and the server console and RCON get the answer straight away.
+- LuckPerms and other permission mods can grant `gatehousemc.view`, `gatehousemc.decide` and `gatehousemc.manage`.
+- Player messages in German, Spanish, French, Brazilian Portuguese, Russian and Simplified Chinese.
+
+**Discord and Telegram**
+
+- New setup: add the bot token, run `/gatehouse setup discord` or `telegram`, and enter the code in the chat that should get the requests. No more looking up channel and user IDs.
+- Discord reconnects by itself when it was unreachable at server start, and no longer stays "connecting" after a dropped connection.
+- Undo and reopen buttons appear on Telegram after a decision.
+- Error messages say what to fix, for example a refused token or a channel the bot cannot write in.
+
+**Compatibility**
+
+- Fixed crashes and conflicts with mods that ship their own SQLite, Kotlin, OkHttp, protobuf or Discord library, for example GriefLogger. Gatehouse keeps its libraries private, and loads the Discord ones only when Discord is on.
+- Works with `online-mode=true`, proxies and Geyser/Floodgate. Gatehouse whitelists the UUID the server gave the player.
+- Runs from Fabric Loader 0.15.11, Forge 47.1.3 and NeoForge 21.1.1 up.
+- Tested on a dedicated server beside 192 other mods.
+
+**Reliability**
+
+- A mistake in the config no longer needs a restart: the normal whitelist keeps working, and `/gatehouse reload` picks up the fix.
+- The config folder can be copied to another server; the database path no longer points at the old machine.
+- Requests made while no chat was connected are sent once one is.
+- Old finished messages and attempt logs are cleaned up, so the database stays small.
+
+Updating from 1.2: replace the jar. Requests, decisions and settings are kept. The separate GriefLogger build is no longer needed.
+
+### Downloads
+
+- [Fabric 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.0/gatehousemc-fabric-mc1.21.1-1.3.0.jar)
+- [Forge 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.0/gatehousemc-forge-mc1.20.1-1.3.0.jar)
+- [NeoForge 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.0/gatehousemc-neoforge-mc1.21.1-1.3.0.jar)
+- [SHA-256 checksums](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.3.0/checksums.txt)
+
+## 1.2.2: Live request visibility and uniform command output
 
 - Fixed `/gatehouse requests` on Forge and NeoForge collapsing the list to a
   count-only message ("(N results)") instead of showing request rows; all
@@ -32,7 +72,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
 - [NeoForge 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.2.2/gatehousemc-neoforge-mc1.21.1-1.2.2.jar)
 - [SHA-256 checksums](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.2.2/checksums.txt)
 
-## 1.2.1 — Graceful provider shutdown and server-stop reliability
+## 1.2.1: Graceful provider shutdown and server-stop reliability
 
 - Fixed Discord shutdown to request a graceful JDA stop, wait within a bounded
   timeout, and use forced shutdown only when graceful termination does not
@@ -53,7 +93,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
 - [NeoForge 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.2.1/gatehousemc-neoforge-mc1.21.1-1.2.1.jar)
 - [SHA-256 checksums](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.2.1/checksums.txt)
 
-## 1.2.0 — Canonical administration, setup durability, and abuse resistance
+## 1.2.0: Canonical administration, setup durability, and abuse resistance
 
 - Standardized Minecraft, Discord, and Telegram administration on the canonical
   `/gatehouse` command model; legacy textual aliases are no longer registered.
@@ -68,7 +108,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
   retention under disabled providers.
 - Publication still requires maintainer authorization and storefront credentials.
 
-## 1.1.0 — Native NeoForge and Forge support, multi-loader foundation, and cross-platform hardening
+## 1.1.0: Native NeoForge and Forge support, multi-loader foundation, and cross-platform hardening
 
 - Added native NeoForge (1.21.1) and Forge (1.20.1) support without requiring Sinytra Connector.
 - Added a loader-neutral runtime core shared across Fabric, NeoForge, and Forge.
@@ -77,7 +117,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
 - Added source-build and clean-server proof targets for Fabric 1.21.1, Forge 1.20.1, and NeoForge 1.21.1.
 - Older Fabric downloads remain historical 1.0.1 artifacts until their per-version source builds and live-server gates are restored.
 
-## 1.0.3 — Discord outbox diagnostics, retry log noise reduction, and online-mode join fix
+## 1.0.3: Discord outbox diagnostics, retry log noise reduction, and online-mode join fix
 
 ### Fixed
 - Hardened Discord channel resolution in `JdaDiscordTransport` with REST fallback (`Route.Channels.GET_CHANNEL`) when local JDA cache misses.
@@ -87,9 +127,9 @@ All notable changes to **GatehouseMC** will be documented in this file.
 - Reduced outbox worker log noise on repeated retry failures: logged full `WARN` with failure details on the first attempt (and on cause change or 10-attempt threshold), and downgraded intermediate retries with identical cause to `DEBUG`.
 - Verified outbox events never mark complete on failure and recover cleanly when destination is restored.
 - Fixed unhandled `IllegalArgumentException` in `GameProfileIdentity.toDomain()` on servers with `online-mode=true`, where the connecting player's real Mojang UUID doesn't match the offline-derived UUID that `PlayerIdentity`'s strict factory required (#57). Whitelist denials now always create a pending request instead of crashing the join path.
-- `FabricVanillaWhitelistAdapter` now also resolves the server's cached authentic Mojang profile (`UserCache`) when checking/removing whitelist entries on an online-mode server, and `GatehouseMod` registers the connecting profile with that cache on denial — so an approved player's real online-mode UUID is recognized correctly on reconnect, not just the offline-derived one.
+- `FabricVanillaWhitelistAdapter` now also resolves the server's cached authentic Mojang profile (`UserCache`) when checking/removing whitelist entries on an online-mode server, and `GatehouseMod` registers the connecting profile with that cache on denial, so an approved player's real online-mode UUID is recognized correctly on reconnect, not just the offline-derived one.
 
-## 1.0.2 — Discord and release-gate fixes
+## 1.0.2: Discord and release-gate fixes
 
 ### Fixed
 - Nested the complete pinned JDA runtime dependency set in the distributable jar; a clean dedicated server no longer fails during Discord startup with missing OkHttp classes.
@@ -102,7 +142,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
 - This release targets Minecraft 1.21.1, Fabric, and Java 21. Other Minecraft version branches are separate artifacts and are not covered by this jar.
 - The live test uses a private test guild containing only the test user and Gatehouse MC Test. Discord direct-message delivery remains subject to Discord's mutual-guild/privacy policy and is not used as the release-gate transport.
 
-## 1.0.1 — Compatibility and release integrity
+## 1.0.1: Compatibility and release integrity
 
 - Fixed legacy Fabric startup by bundling the SLF4J API required by older
   servers and aligned all artifact metadata with the actual Java bytecode.
@@ -111,7 +151,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
 - Release publishing now uses target-specific tags and validates the internal
   `fabric.mod.json` Minecraft and Java metadata before uploading.
 
-## 1.0.0 — Initial Release
+## 1.0.0: Initial Release
 
 ### GatehouseMC Brand & Identity
 - Rebranded official mod name to **GatehouseMC** (mod ID `gatehousemc`).

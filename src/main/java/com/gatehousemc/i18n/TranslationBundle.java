@@ -40,6 +40,12 @@ public final class TranslationBundle {
             }
             String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             Map<String, String> entries = parseJson(json);
+            if (!normalized.equals("en_us")) {
+                // A partly translated language shows English for the rest, never a raw key.
+                Map<String, String> complete = new HashMap<>(load("en_us").entries);
+                complete.putAll(entries);
+                entries = complete;
+            }
             return new TranslationBundle(normalized, entries);
         } catch (IOException error) {
             throw new IllegalStateException("Failed to load language file: " + normalized, error);

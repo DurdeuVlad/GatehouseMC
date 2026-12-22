@@ -20,20 +20,24 @@ import com.gatehousemc.application.admin.ProviderRuntimeControl;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.config.ConfigWriter;
 import com.gatehousemc.domain.PlayerIdentity;
+import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.i18n.Messages;
-import com.gatehousemc.integration.discord.DiscordApprovalInterface;
 import com.gatehousemc.integration.telegram.TelegramApprovalInterface;
+import com.gatehousemc.libs.PrivateLibraries;
 import com.gatehousemc.persistence.sqlite.SqliteDatabase;
 import com.gatehousemc.persistence.sqlite.SqliteWorkflowRepository;
 import com.gatehousemc.port.ApprovalInterface;
 import com.gatehousemc.port.ClockPort;
+import com.gatehousemc.port.ProviderHealth;
+import com.gatehousemc.port.StaffNotifier;
 import com.gatehousemc.port.VanillaWhitelistPort;
 import com.gatehousemc.port.WorkflowRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,8 +45,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -50,6 +58,7 @@ import java.util.function.Supplier;
 /** Shared application wiring used by every Minecraft loader adapter. */
 public final class GatehouseRuntime implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(GatehouseRuntime.class);
+    private static final String DISCORD_ADAPTER = "com.gatehousemc.integration.discord.DiscordApprovalInterface";
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(10);
 
     public record AdmissionResponse(AdmissionState.Kind state, String message) {}
@@ -68,6 +77,7 @@ public final class GatehouseRuntime implements AutoCloseable {
     private final OutboxWorker outbox;
     private final boolean degraded;
     private final ProviderRuntimeControl providerControl;
+    private final ActiveRequestCounter activeRequests;
 
     private GatehouseRuntime(ModConfig config, RequestAdmissionCache cache,
                              WorkflowRepository repository, WhitelistRequestService requests,
@@ -75,7 +85,8 @@ public final class GatehouseRuntime implements AutoCloseable {
                              GatehouseStatusService statusService,
                              ExecutorService decisionExecutor, ExecutorService commandExecutor,
                              List<ApprovalInterface> providers, OutboxWorker outbox,
-                             boolean degraded, ProviderRuntimeControl providerControl) {
+                             boolean degraded, ProviderRuntimeControl providerControl,
+                             ActiveRequestCounter activeRequests) {
         this.config = config;
         this.cache = cache;
         this.repository = repository;
@@ -90,9 +101,17 @@ public final class GatehouseRuntime implements AutoCloseable {
         this.outbox = outbox;
         this.degraded = degraded;
         this.providerControl = providerControl;
+        this.activeRequests = activeRequests;
     }
 
     public static GatehouseRuntime start(ModConfig config, VanillaWhitelistPort whitelist)
+            throws IOException, SQLException {
+        return start(config, whitelist, StaffNotifier.NONE,
+                config.database().path().toAbsolutePath().normalize().resolveSibling("config.json"));
+    }
+
+    public static GatehouseRuntime start(ModConfig config, VanillaWhitelistPort whitelist, StaffNotifier staff,
+                                         Path configFile)
             throws IOException, SQLException {
         SqliteDatabase database = null;
         WorkflowRepository repository = null;
@@ -109,7 +128,8 @@ public final class GatehouseRuntime implements AutoCloseable {
                     new com.gatehousemc.persistence.sqlite.SqliteSetupSessionPersistence(database));
             RequestAdmissionCache cache = new RequestAdmissionCache(clock);
             Duration denialCooldown = Duration.ofMinutes(config.requests().denialCooldownMinutes());
-            WhitelistRequestService requests = new WhitelistRequestService(repository, clock, denialCooldown, cache);
+            WhitelistRequestService requests = new WhitelistRequestService(repository, clock, denialCooldown, cache,
+                    config.minecraft().notifyStaff() ? staff : StaffNotifier.NONE);
             ActiveRequestCounter activeRequests = new ActiveRequestCounter(repository.countActiveRequests());
             worker = new AdmissionWorker(config.requests().queueCapacity(), requests, clock, activeRequests,
                     config.requests().newRequestRatePerMinute(), config.requests().newRequestBurst(),
@@ -118,11 +138,14 @@ public final class GatehouseRuntime implements AutoCloseable {
             commandExecutor = daemonExecutor("gatehousemc-commands");
             DecisionService decisions = new DecisionService(repository, whitelist, clock, cache,
                     denialCooldown, decisionExecutor, activeRequests);
-            java.nio.file.Path configFile = config.database().path().toAbsolutePath().normalize().getParent().resolve("config.json");
-            ProviderPrincipalRegistry principalRegistry = new ProviderPrincipalRegistry(config, new ConfigWriter(), configFile);
+            ConfigWriter configWriter = new ConfigWriter();
+            ProviderPrincipalRegistry principalRegistry = new ProviderPrincipalRegistry(config, configWriter, configFile);
             ProviderRuntimeControl providerControl = new ProviderRuntimeControl(providers);
             AdminAuthorizationService authorization = new AdminAuthorizationService(actor -> {
                 if (actor.provider().equals("minecraft")) {
+                    if (actor.externalId().startsWith("access:")) {
+                        return Optional.of(AdminCapability.valueOf(actor.externalId().split(":", 3)[1]));
+                    }
                     int level = 4;
                     if (actor.externalId().startsWith("perm:")) {
                         try { level = Integer.parseInt(actor.externalId().substring("perm:".length())); }
@@ -137,20 +160,24 @@ public final class GatehouseRuntime implements AutoCloseable {
             });
             AdminCommandService adminCommands = new AdminCommandService(repository, decisions,
                     new DefaultRequestResolver(repository), authorization, principalRegistry,
-                    new SetupService(config, setupSessions), providerControl);
+                    new SetupService(config, setupSessions, principalRegistry, configWriter, configFile), providerControl);
             requests.hydrateCache();
             decisions.recoverInterruptedApprovals().toCompletableFuture().join();
             createProviders(config, decisions, adminCommands, providers);
             GatehouseStatusService statusService = new GatehouseStatusService(config, repository, worker, providers, false);
+            providerControl.setStatus(statusService::snapshot);
             ApprovalInterfaceRouter router = new ApprovalInterfaceRouter(providers, config.routing().mode());
             outbox = new OutboxWorker(repository, router, clock,
                     Duration.ofSeconds(config.requests().providerRefreshSeconds()));
             providers.forEach(ApprovalInterface::start);
+            // Requests made while no provider was set up still need their Discord or Telegram message.
+            if (router.hasConfiguredProvider()) repository.requeueUnpublished(clock.now());
             worker.start();
             outbox.start();
             Messages.load(config.language());
             return new GatehouseRuntime(config, cache, repository, requests, decisions, adminCommands, worker, statusService,
-                    decisionExecutor, commandExecutor, providers, outbox, false, providerControl);
+                    decisionExecutor, commandExecutor, providers, outbox, false, providerControl,
+                    activeRequests);
         } catch (IOException | SQLException | RuntimeException error) {
             cleanup(outbox, providers, worker, decisionExecutor, commandExecutor, repository, database, error);
             throw error;
@@ -162,7 +189,7 @@ public final class GatehouseRuntime implements AutoCloseable {
         cache.markDegraded(true);
         return new GatehouseRuntime(config, cache, null, null, null, null, null,
                 new GatehouseStatusService(config, null, null, List.of(), true), null, null,
-                List.of(), null, true, null);
+                List.of(), null, true, null, null);
     }
 
     private static void createProviders(ModConfig config, DecisionService decisions,
@@ -170,11 +197,31 @@ public final class GatehouseRuntime implements AutoCloseable {
                                         List<ApprovalInterface> providers) {
         for (String provider : config.routing().providers()) {
             if (provider.equalsIgnoreCase("discord")) {
-                providers.add(new DiscordApprovalInterface(config.discord(), decisions, null, adminCommands));
+                providers.add(createDiscord(config.discord(), decisions, adminCommands));
             }
             if (provider.equalsIgnoreCase("telegram")) {
                 providers.add(new TelegramApprovalInterface(config.telegram(), decisions, null, adminCommands));
             }
+        }
+    }
+
+    /**
+     * The Discord adapter subclasses JDA types, so it lives in the private library class loader.
+     * With Discord switched off, none of JDA is loaded at all.
+     */
+    private static ApprovalInterface createDiscord(ModConfig.Discord discord, DecisionService decisions,
+                                                   AdminCommandService adminCommands) {
+        if (!discord.enabled()) {
+            return new InactiveProvider("discord", ProviderHealth.DISABLED, "provider is intentionally disabled");
+        }
+        try {
+            return (ApprovalInterface) Class.forName(DISCORD_ADAPTER, true, PrivateLibraries.loader())
+                    .getConstructor(ModConfig.Discord.class, DecisionService.class, AdminCommandService.class)
+                    .newInstance(discord, decisions, adminCommands);
+        } catch (IOException | ReflectiveOperationException | LinkageError error) {
+            // Discord is optional. The whitelist workflow must keep running without it.
+            LOGGER.error("discord.start_failed: the Discord libraries could not be loaded", error);
+            return new InactiveProvider("discord", ProviderHealth.UNAVAILABLE, "the Discord libraries could not be loaded");
         }
     }
 
@@ -245,6 +292,22 @@ public final class GatehouseRuntime implements AutoCloseable {
     public WorkflowRepository repository() { return repository; }
     public ModConfig config() { return config; }
     public ExecutorService commandExecutor() { return commandExecutor; }
+    /** Requests waiting for a decision. Safe on the server thread: it reads a counter, not the database. */
+    public int waitingRequests() { return activeRequests == null ? 0 : activeRequests.current(); }
+
+    /** Names a command argument can complete to. Runs on the command thread. */
+    public CompletionStage<List<String>> suggestNames(Set<RequestStatus> statuses) {
+        if (repository == null || commandExecutor == null) return CompletableFuture.completedFuture(List.of());
+        try {
+            return CompletableFuture.supplyAsync(() -> statuses.stream()
+                    .flatMap(status -> repository.findByStatus(Optional.of(status), 100).stream())
+                    .map(request -> request.identity().exactUsername()).distinct().toList(), commandExecutor)
+                    .exceptionally(error -> List.of());
+        } catch (RejectedExecutionException stopping) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+    }
+
     public int queueSize() { return worker == null ? 0 : worker.size(); }
     public boolean degraded() { return degraded || cache.isDegraded(); }
     public void setReloadHandler(Supplier<java.util.concurrent.CompletionStage<com.gatehousemc.application.admin.AdminCommandResult>> handler) {

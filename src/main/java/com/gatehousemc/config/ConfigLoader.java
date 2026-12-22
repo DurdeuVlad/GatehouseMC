@@ -30,7 +30,7 @@ public final class ConfigLoader {
         Path path = configDir.resolve("config.json");
         if (!Files.exists(path)) {
             Files.createDirectories(configDir);
-            Files.writeString(path, defaultJson(configDir), StandardCharsets.UTF_8);
+            Files.writeString(path, defaultJson(), StandardCharsets.UTF_8);
             return ModConfig.defaults(configDir);
         }
         JsonElement parsed;
@@ -77,7 +77,7 @@ public final class ConfigLoader {
         if (configuredDbPath.isEmpty()) throw new IllegalArgumentException("database.path must not be blank");
         Path dbPath;
         try {
-            dbPath = Path.of(configuredDbPath);
+            dbPath = databasePath(configuredDbPath, configDir);
         } catch (InvalidPathException error) {
             throw new IllegalArgumentException("database.path is not a valid path", error);
         }
@@ -120,15 +120,39 @@ public final class ConfigLoader {
                 new ModConfig.Routing(mode, providers), discordConfig, telegramConfig, minecraftConfig, language);
     }
 
+    /**
+     * Relative paths start at the config folder. Gatehouse 1.2 wrote the absolute path of the machine
+     * it first ran on, which breaks as soon as the server moves or a pack ships its config. When that
+     * folder does not exist here, the database next to config.json is the one that is meant.
+     */
+    private static Path databasePath(String configured, Path configDir) {
+        String portable = configured.replace('\\', '/');
+        boolean absolute = portable.startsWith("/") || portable.matches("[A-Za-z]:/.*");
+        if (portable.endsWith("/gatehousemc/requests.sqlite") && absolute) {
+            Path parent = Path.of(configured).getParent();
+            if (parent == null || !Files.isDirectory(parent)) {
+                LOGGER.warn("database.path {} does not exist on this machine; using {}", configured,
+                        configDir.resolve("requests.sqlite"));
+                return configDir.resolve("requests.sqlite");
+            }
+        }
+        return configDir.resolve(configured);
+    }
+
     private static ModConfig.Minecraft parseMinecraft(JsonObject minecraft, int legacyDecision,
                                                        ModConfig.Minecraft defaults) {
         boolean hasCanonical = minecraft.has("viewPermissionLevel")
                 || minecraft.has("decisionPermissionLevel") || minecraft.has("managePermissionLevel");
-        if (!hasCanonical) return ModConfig.Minecraft.fromLegacy(legacyDecision);
+        boolean notifyStaff = boolValue(minecraft, "notifyStaff", defaults.notifyStaff());
+        if (!hasCanonical) {
+            ModConfig.Minecraft legacy = ModConfig.Minecraft.fromLegacy(legacyDecision);
+            return new ModConfig.Minecraft(legacy.viewPermissionLevel(), legacy.decisionPermissionLevel(),
+                    legacy.managePermissionLevel(), notifyStaff);
+        }
         int view = intValue(minecraft, "viewPermissionLevel", defaults.viewPermissionLevel());
         int decision = intValue(minecraft, "decisionPermissionLevel", defaults.decisionPermissionLevel());
         int manage = intValue(minecraft, "managePermissionLevel", defaults.managePermissionLevel());
-        return new ModConfig.Minecraft(view, decision, manage);
+        return new ModConfig.Minecraft(view, decision, manage, notifyStaff);
     }
 
     private static JsonObject providerObject(JsonObject root, String provider) {
@@ -329,12 +353,12 @@ public final class ConfigLoader {
         return result;
     }
 
-    private static String defaultJson(Path configDir) {
+    private static String defaultJson() {
         return "{\n" +
                 "  \"requests\": { \"denialCooldownMinutes\": 1440, \"queueCapacity\": 2000, \"attemptCoalesceSeconds\": 5, \"providerRefreshSeconds\": 30, \"newRequestRatePerMinute\": 30, \"newRequestBurst\": 10, \"maxPendingRequests\": 500, \"pendingStaleAfterHours\": 168, \"supportMessage\": \"\" },\n" +
-                "  \"database\": { \"path\": \"" + configDir.resolve("requests.sqlite").toString().replace("\\", "\\\\") + "\", \"busyTimeoutMs\": 5000 },\n" +
+                "  \"database\": { \"path\": \"requests.sqlite\", \"busyTimeoutMs\": 5000 },\n" +
                 "  \"routing\": { \"mode\": \"PRIMARY_FALLBACK\", \"providers\": [\"discord\", \"telegram\"] },\n" +
-                "  \"minecraft\": { \"viewPermissionLevel\": 2, \"decisionPermissionLevel\": 3, \"managePermissionLevel\": 4 },\n" +
+                "  \"minecraft\": { \"viewPermissionLevel\": 2, \"decisionPermissionLevel\": 3, \"managePermissionLevel\": 4, \"notifyStaff\": true },\n" +
                 "  \"discord\": { \"enabled\": false, \"token\": \"\", \"guildId\": \"\", \"channelId\": \"\", \"dmUserId\": \"\", \"principals\": [] },\n" +
                 "  \"telegram\": { \"enabled\": false, \"token\": \"\", \"chatId\": \"\", \"principals\": [] },\n" +
                 "  \"language\": \"en_us\"\n" +

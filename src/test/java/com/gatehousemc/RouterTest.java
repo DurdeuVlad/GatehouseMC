@@ -57,6 +57,19 @@ class RouterTest {
         assertEquals(List.of("discord"), error.successfulPublications().stream().map(PublicationRef::provider).toList());
     }
 
+    @Test
+    void aServerWithoutChatProvidersIsNotADeliveryFailure() {
+        RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("Alice"), RequestStatus.PENDING,
+                1, Instant.EPOCH, Instant.EPOCH, null, null, null);
+        for (RoutingMode mode : RoutingMode.values()) {
+            ApprovalInterfaceRouter router = new ApprovalInterfaceRouter(List.of(
+                    new FakeProvider("discord", true, ProviderHealth.DISABLED),
+                    new FakeProvider("telegram", true, ProviderHealth.SETUP_REQUIRED)), mode);
+
+            assertEquals(List.of(), router.publish(request).toCompletableFuture().join());
+        }
+    }
+
     private static final class FakeProvider implements ApprovalInterface {
         private final String id;
         private final boolean fails;

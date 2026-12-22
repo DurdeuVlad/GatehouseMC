@@ -193,3 +193,31 @@ This document records the accepted foundational decisions for Whitelist Request 
 - **Rejected:** A single ambiguous JAR, silently replacing loader-qualified filenames, or continuing to create one GitHub page per loader.
 - **Consequences:** Release-page discovery is version-wide, while target provenance and storefront compatibility remain explicit in asset names, support branches, matrix rows, and per-loader validation evidence. Existing loader-qualified 1.2.1 pages are migration history and are removed only after the combined `v1.2.1` page is verified.
 
+---
+
+## ADR-020: Private runtime libraries
+
+- **Status:** Accepted (1.3.0)
+- **Context:** Jar-in-Jar libraries collided with the same libraries in other mods and stopped the server before any mod loaded.
+- **Decision:** Ship libraries as plain files with checksums and load them in a child-first class loader. Load JDA only when Discord is on.
+- **Rejected:** Relocating packages, because SQLite binds native code to its class names and Kotlin metadata breaks; a special build per conflicting mod.
+- **Consequences:** Gatehouse cannot collide with another mod's library. The Discord adapter must live in the private loader and is created by reflection.
+
+---
+
+## ADR-021: Whitelist the profile the server saw
+
+- **Status:** Accepted (1.3.0), extends ADR-002 and ADR-003
+- **Context:** Computing the offline UUID from the name whitelisted the wrong profile on online-mode servers, behind proxies and with Floodgate.
+- **Decision:** Store the UUID of the refused login and whitelist exactly that profile. Requests from 1.2 without one get it on the next attempt.
+- **Consequences:** Every login setup the server accepts is supported.
+
+---
+
+## ADR-022: Pair a chat with a one-time code
+
+- **Status:** Accepted (1.3.0)
+- **Context:** Setup asked for guild, channel and user IDs, which needs Discord's developer mode, and Telegram has no visible IDs at all.
+- **Decision:** The bot connects with only a token. An operator gets a code in the game that works once, for 10 minutes. Entering it in a chat stores that chat and makes the sender a manager. Telegram uses its `?start=` links for the same code.
+- **Rejected:** Binding to the first chat that writes to the bot, because anyone can find a public bot.
+- **Consequences:** Whoever has the code within 10 minutes becomes a manager, so only `gatehousemc.manage` can ask for one.

@@ -14,6 +14,8 @@ minecraft_version="$5"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 e2e_dir="$repo_root/tools/e2e"
 fabric_loader_version="${FABRIC_LOADER_VERSION:-0.19.5}"
+forge_version="${FORGE_VERSION:-47.4.23}"
+neoforge_version="${NEOFORGE_VERSION:-21.1.201}"
 fabric_api_version="${FABRIC_API_VERSION:-0.116.17+1.21.1}"
 fabric_api_jar="${FABRIC_API_JAR:-}"
 rcon_port="${E2E_RCON_PORT:-}"
@@ -56,15 +58,15 @@ case "$loader" in
     ;;
   forge)
     curl --fail --silent --show-error --location \
-      "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.23/forge-1.20.1-47.4.23-installer.jar" \
+      "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-$forge_version/forge-1.20.1-$forge_version-installer.jar" \
       --output "$server_dir/forge-installer.jar"
     (
       cd "$server_dir"
       java -jar forge-installer.jar --installServer
     )
     if command -v cmd.exe >/dev/null 2>&1 && [[ -f "$server_dir/run.bat" ]]; then
-      launch=(cmd.exe //c java @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.1-47.4.23/win_args.txt nogui)
-      restart_command_json='["java","@user_jvm_args.txt","@libraries/net/minecraftforge/forge/1.20.1-47.4.23/win_args.txt","nogui"]'
+      launch=(cmd.exe //c java @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.1-$forge_version/win_args.txt nogui)
+      restart_command_json="[\"java\",\"@user_jvm_args.txt\",\"@libraries/net/minecraftforge/forge/1.20.1-$forge_version/win_args.txt\",\"nogui\"]"
     else
       launch=(bash run.sh nogui)
       restart_command_json='["bash","run.sh","nogui"]'
@@ -72,15 +74,15 @@ case "$loader" in
     ;;
   neoforge)
     curl --fail --silent --show-error --location \
-      "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.201/neoforge-21.1.201-installer.jar" \
+      "https://maven.neoforged.net/releases/net/neoforged/neoforge/$neoforge_version/neoforge-$neoforge_version-installer.jar" \
       --output "$server_dir/neoforge-installer.jar"
     (
       cd "$server_dir"
       java -jar neoforge-installer.jar --installServer
     )
     if command -v cmd.exe >/dev/null 2>&1 && [[ -f "$server_dir/run.bat" ]]; then
-      launch=(cmd.exe //c java @user_jvm_args.txt @libraries/net/neoforged/neoforge/21.1.201/win_args.txt nogui)
-      restart_command_json='["java","@user_jvm_args.txt","@libraries/net/neoforged/neoforge/21.1.201/win_args.txt","nogui"]'
+      launch=(cmd.exe //c java @user_jvm_args.txt @libraries/net/neoforged/neoforge/$neoforge_version/win_args.txt nogui)
+      restart_command_json="[\"java\",\"@user_jvm_args.txt\",\"@libraries/net/neoforged/neoforge/$neoforge_version/win_args.txt\",\"nogui\"]"
     else
       launch=(bash run.sh nogui)
       restart_command_json='["bash","run.sh","nogui"]'

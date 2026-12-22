@@ -55,7 +55,7 @@ class WhitelistRequestServiceTest {
 
             var request = repository.findActiveByName("alice").orElseThrow();
             assertEquals("Alice", request.identity().exactUsername());
-            assertEquals(first.offlineUuid(), request.identity().offlineUuid());
+            assertEquals(first.uuid(), request.identity().uuid());
             assertEquals(2, request.attemptCount());
         }
     }

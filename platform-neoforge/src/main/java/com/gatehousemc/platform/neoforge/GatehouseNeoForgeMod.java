@@ -4,15 +4,20 @@ import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandResultCode;
 import com.gatehousemc.config.ConfigLoader;
 import com.gatehousemc.config.ModConfig;
+import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.i18n.Messages;
+import com.gatehousemc.libs.PrivateLibraries;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.network.chat.Component;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.loading.FMLPaths;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.nio.file.Path;
 import java.util.Objects;
@@ -37,6 +42,11 @@ public final class GatehouseNeoForgeMod {
     private static volatile NeoForgeRuntime runtime;
 
     public GatehouseNeoForgeMod() {
+        // Nothing to do in singleplayer, so a client that ships this mod is left alone.
+        if (!FMLEnvironment.dist.isDedicatedServer()) return;
+        PrivateLibraries.useDirectory(FMLPaths.GAMEDIR.get().resolve("libraries").resolve(MOD_ID));
+        NeoForge.EVENT_BUS.addListener(this::onPlayerJoined);
+        NeoForge.EVENT_BUS.addListener(NeoForgeStaff::registerPermissions);
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
@@ -44,6 +54,10 @@ public final class GatehouseNeoForgeMod {
 
     private void onServerStarted(ServerStartedEvent event) {
         STOPPING.set(false);
+        if (!event.getServer().getPlayerList().isUsingWhitelist()) {
+            LOGGER.warn("The whitelist is off, so everyone can join and Gatehouse has nothing to do. "
+                    + "Turn it on with: /whitelist on");
+        }
         STARTUP_EXECUTOR.execute(() -> startRuntime(event.getServer(), FMLPaths.CONFIGDIR.get().resolve(MOD_ID)));
     }
 
@@ -53,7 +67,7 @@ public final class GatehouseNeoForgeMod {
         try {
             config = ConfigLoader.loadOrDefault(configDir);
             Messages.load(config.language());
-            NeoForgeRuntime started = NeoForgeRuntime.start(server, config);
+            NeoForgeRuntime started = NeoForgeRuntime.start(server, config, configDir);
             started.setReloadHandler(GatehouseNeoForgeMod::reloadAsync);
             synchronized (RUNTIME_LOCK) {
                 if (STOPPING.get() || runtime != null) {
@@ -62,11 +76,12 @@ public final class GatehouseNeoForgeMod {
                 }
                 runtime = started;
             }
-        } catch (Exception error) {
+            LOGGER.info("GatehouseMC started: {}", config.redactedSummary());
+        } catch (Exception | LinkageError error) {
             synchronized (RUNTIME_LOCK) {
                 if (!STOPPING.get() && runtime == null) {
                     runtime = NeoForgeRuntime.degraded(server, config == null ? ModConfig.defaults(configDir) : config);
-                    System.err.println("GatehouseMC failed to start: " + error.getMessage());
+                    LOGGER.error("GatehouseMC could not start; whitelist requests are not being recorded", error);
                 }
             }
         }
@@ -82,6 +97,11 @@ public final class GatehouseNeoForgeMod {
         if (current != null) current.close();
     }
 
+    private void onPlayerJoined(PlayerEvent.PlayerLoggedInEvent event) {
+        NeoForgeRuntime current = runtime;
+        if (current != null && event.getEntity() instanceof ServerPlayer player) NeoForgeStaff.remind(player, current);
+    }
+
     private void onRegisterCommands(RegisterCommandsEvent event) {
         GatehouseNeoForgeCommands.register(event.getDispatcher(), () -> runtime);
     }
@@ -90,8 +110,8 @@ public final class GatehouseNeoForgeMod {
         NeoForgeRuntime current = runtime;
         if (current == null) return Component.translatable("multiplayer.disconnect.not_whitelisted");
         try {
-            if (current.server() != null && current.server().getProfileCache() != null && profile != null) {
-                current.server().getProfileCache().add(profile);
+            if (!PlayerIdentity.isValidUsername(profile.getName())) {
+                return Component.translatable("multiplayer.disconnect.not_whitelisted");
             }
             return current.onWhitelistDenied(new NeoForgeRuntime.GameProfileIdentity(profile.getId(), profile.getName()));
         } catch (Exception error) {
@@ -114,7 +134,7 @@ public final class GatehouseNeoForgeMod {
                 NeoForgeRuntime current;
                 synchronized (RUNTIME_LOCK) {
                     current = runtime;
-                    if (current == null || current.degraded()) {
+                    if (current == null) {
                         result.complete(AdminCommandResult.error(AdminCommandResultCode.UNAVAILABLE,
                                 "Gatehouse runtime is unavailable; reload cannot start."));
                         return;
@@ -125,13 +145,14 @@ public final class GatehouseNeoForgeMod {
                 boolean installed = false;
                 try {
                     ModConfig next = ConfigLoader.loadOrDefault(configDir);
-                    if (!samePath(current.config().database().path(), next.database().path())) {
+                    if (current.repository() != null
+                            && !samePath(current.config().database().path(), next.database().path())) {
                         LOGGER.warn("Config reload rejected: database.path changes require a server restart");
                         result.complete(AdminCommandResult.error(AdminCommandResultCode.INVALID_ARGUMENT,
                                 "database.path changes require a server restart"));
                         return;
                     }
-                    started = NeoForgeRuntime.start(current.server(), next);
+                    started = NeoForgeRuntime.start(current.server(), next, configDir);
                     started.setReloadHandler(GatehouseNeoForgeMod::reloadAsync);
                     synchronized (RUNTIME_LOCK) {
                         if (STOPPING.get()) {
@@ -152,12 +173,14 @@ public final class GatehouseNeoForgeMod {
                     current.closeAndAwait();
                     LOGGER.info("GatehouseMC configuration reloaded: {}", next.redactedSummary());
                     result.complete(AdminCommandResult.success("Gatehouse configuration reloaded."));
-                } catch (Exception error) {
+                } catch (Exception | LinkageError error) {
                     if (started != null && !installed) started.close();
                     Messages.load(current.config().language());
                     LOGGER.error("Config reload failed; keeping the current GatehouseMC runtime", error);
                     result.complete(AdminCommandResult.error(AdminCommandResultCode.FAILED,
-                            "Config reload failed; the current runtime was kept."));
+                            error instanceof IllegalArgumentException
+                                    ? "Reload failed, nothing was changed: " + error.getMessage()
+                                    : "Reload failed, nothing was changed. The server log has the details."));
                 }
             } finally {
                 RELOADING.set(false);

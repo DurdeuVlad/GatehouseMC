@@ -1,0 +1,19 @@
+{
+  "reject.blocked": "Os pedidos de whitelist de {0} estão bloqueados. Fale com a administração do servidor.",
+  "reject.denied": "Seu pedido de whitelist foi recusado. Você pode pedir de novo em {0}.",
+  "reject.pending": "Seu pedido de whitelist para {0} ainda está pendente. Você não precisa fazer mais nada. Tente entrar de novo depois da aprovação.",
+  "reject.unknown": "Pedido de whitelist enviado para {0}. Você poderá entrar quando a equipe do servidor aprovar.",
+  "reject.unavailable": "Os pedidos de whitelist estão indisponíveis agora. Fale com a administração do servidor.",
+  "reject.throttled": "Há pedidos novos demais no momento. Tente de novo daqui a pouco.",
+  "reject.capacity": "Já existem pedidos demais na fila. Tente mais tarde.",
+  "reject.not_whitelisted": "Você não está na whitelist deste servidor. Fale com a administração.",
+  "button.approve": "Aprovar",
+  "button.deny": "Recusar",
+  "button.block": "Bloquear",
+  "button.undo": "Desfazer",
+  "button.reopen": "Reabrir",
+  "button.view": "Ver",
+  "staff.new_request": "{0} quer entrar no servidor.",
+  "staff.waiting_one": "1 pedido está pendente.",
+  "staff.waiting": "{0} pedidos estão pendentes."
+}

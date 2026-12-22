@@ -1,29 +1,39 @@
 package com.gatehousemc.platform.neoforge;
 
+import com.gatehousemc.application.admin.AdminCapability;
 import com.gatehousemc.application.admin.AdminCommand;
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandParser;
 import com.gatehousemc.application.admin.AdminResultRenderer;
 import com.gatehousemc.application.admin.RequestReference;
-import com.gatehousemc.domain.AdminPrincipal;
+import com.gatehousemc.application.chat.StaffChat;
 import com.gatehousemc.domain.DecisionAction;
 import com.gatehousemc.domain.RequestStatus;
-import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.i18n.Messages;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class GatehouseNeoForgeCommands {
+    private static final long RCON_WAIT_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+
     private GatehouseNeoForgeCommands() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
@@ -34,34 +44,29 @@ public final class GatehouseNeoForgeCommands {
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> build(
             String name, Supplier<NeoForgeRuntime> supplier) {
         return Commands.literal(name)
-                .requires(source -> {
-                    NeoForgeRuntime runtime = supplier.get();
-                    int permissionLevel = runtime == null ? 2 : runtime.config().minecraft().viewPermissionLevel();
-                    return source.hasPermission(permissionLevel);
-                })
+                .requires(source -> NeoForgeStaff.capability(source) != null)
                 .executes(context -> help(context))
                 .then(Commands.literal("help").executes(context -> help(context)))
                 .then(Commands.literal("requests")
-                        .executes(context -> list(context, supplier, Optional.of(RequestStatus.PENDING), 1))
+                        .executes(context -> list(context, supplier, "pending", 1))
                         .then(Commands.argument("status", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                         new String[]{"pending", "resolving", "approved", "denied", "blocked", "all"}, builder))
-                                .executes(context -> list(context, supplier,
-                                        parseStatus(context.getArgument("status", String.class)), 1))
+                                .executes(context -> list(context, supplier, context.getArgument("status", String.class), 1))
                                 .then(Commands.argument("page", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
-                                        .executes(context -> list(context, supplier,
-                                                parseStatus(context.getArgument("status", String.class)),
+                                        .executes(context -> list(context, supplier, context.getArgument("status", String.class),
                                                 context.getArgument("page", Integer.class))))))
                 .then(Commands.literal("show")
-                        .then(Commands.argument("request", StringArgumentType.word())
+                        .then(requestArgument(supplier, RequestStatus.values())
                                 .executes(context -> show(context, supplier))))
                 .then(decision("approve", DecisionAction.APPROVE, supplier))
                 .then(decision("deny", DecisionAction.DENY, supplier))
                 .then(decision("block", DecisionAction.BLOCK, supplier))
                 .then(reopen(supplier))
                 .then(decision("undo", DecisionAction.UNDO, supplier))
-                        .then(Commands.literal("unblock")
-                        .then(Commands.argument("username", StringArgumentType.word())
+                .then(Commands.literal("unblock")
+                        .then(Commands.argument("username", StringArgumentType.string())
+                                .suggests((context, builder) -> suggestNames(builder, supplier, RequestStatus.BLOCKED))
                                 .executes(context -> unblock(context, supplier, ""))
                                 .then(Commands.argument("reason", StringArgumentType.greedyString())
                                         .executes(context -> unblock(context, supplier,
@@ -78,8 +83,8 @@ public final class GatehouseNeoForgeCommands {
         var root = Commands.literal("provider");
         root.then(Commands.literal("status").executes(context -> executeText(context, supplier, "provider status"))
                 .then(Commands.argument("provider", StringArgumentType.word())
-                .executes(context -> executeText(context, supplier, "provider status "
-                        + context.getArgument("provider", String.class)))));
+                        .executes(context -> executeText(context, supplier, "provider status "
+                                + context.getArgument("provider", String.class)))));
         root.then(Commands.literal("test").then(Commands.argument("provider", StringArgumentType.word())
                 .executes(context -> executeText(context, supplier, "provider test "
                         + context.getArgument("provider", String.class)))));
@@ -128,8 +133,9 @@ public final class GatehouseNeoForgeCommands {
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> decision(
             String name, DecisionAction action, Supplier<NeoForgeRuntime> supplier) {
+        RequestStatus applicable = action == DecisionAction.UNDO ? RequestStatus.APPROVED : RequestStatus.PENDING;
         return Commands.literal(name)
-                .then(Commands.argument("request", StringArgumentType.word())
+                .then(requestArgument(supplier, applicable)
                         .executes(context -> decide(context, supplier, action, ""))
                         .then(Commands.argument("reason", StringArgumentType.greedyString())
                                 .executes(context -> decide(context, supplier, action,
@@ -139,17 +145,35 @@ public final class GatehouseNeoForgeCommands {
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> reopen(
             Supplier<NeoForgeRuntime> supplier) {
         return Commands.literal("reopen")
-                .then(Commands.argument("request", StringArgumentType.word())
+                .then(requestArgument(supplier, RequestStatus.DENIED, RequestStatus.BLOCKED)
                         .executes(context -> reopen(context, supplier, ""))
                         .then(Commands.argument("reason", StringArgumentType.greedyString())
                                 .executes(context -> reopen(context, supplier,
                                         context.getArgument("reason", String.class)))));
     }
 
+    /** A player name or request id, completed from requests the action applies to. */
+    private static RequiredArgumentBuilder<CommandSourceStack, String> requestArgument(
+            Supplier<NeoForgeRuntime> supplier, RequestStatus... statuses) {
+        return Commands.argument("request", StringArgumentType.string())
+                .suggests((context, builder) -> suggestNames(builder, supplier, statuses));
+    }
+
+    private static CompletableFuture<Suggestions> suggestNames(SuggestionsBuilder builder, Supplier<NeoForgeRuntime> supplier,
+                                                               RequestStatus... statuses) {
+        NeoForgeRuntime runtime = supplier.get();
+        if (runtime == null) return builder.buildFuture();
+        return runtime.suggestNames(EnumSet.copyOf(List.of(statuses))).toCompletableFuture()
+                .thenCompose(names -> SharedSuggestionProvider.suggest(
+                        names.stream().map(StringArgumentType::escapeIfRequired), builder));
+    }
+
     private static int list(CommandContext<CommandSourceStack> context, Supplier<NeoForgeRuntime> supplier,
-                             Optional<RequestStatus> status, int page) {
-        return execute(context, supplier, AdminCommand.base(AdminCommand.Kind.REQUESTS)
-                .withStatus(status.orElse(null), page));
+                             String status, int page) {
+        try {
+            return execute(context, supplier, AdminCommand.base(AdminCommand.Kind.REQUESTS)
+                    .withStatus(parseStatus(status).orElse(null), page));
+        } catch (IllegalArgumentException error) { return fail(context, error.getMessage()); }
     }
 
     private static int help(CommandContext<CommandSourceStack> context) {
@@ -191,14 +215,6 @@ public final class GatehouseNeoForgeCommands {
     }
 
 
-    private static AdminPrincipal principalOf(CommandSourceStack source) {
-        String name = source.getTextName();
-        if (source.getEntity() == null) return AdminPrincipal.console();
-        int level = source.hasPermission(4) ? 4 : source.hasPermission(3) ? 3 :
-                source.hasPermission(2) ? 2 : source.hasPermission(1) ? 1 : 0;
-        return new AdminPrincipal("minecraft", "perm:" + level, name);
-    }
-
     private static int executeText(CommandContext<CommandSourceStack> context, Supplier<NeoForgeRuntime> supplier, String text) {
         AdminCommandResult parsed = AdminCommandParser.parse(text);
         if (!parsed.succeeded()) return fail(context, parsed.message());
@@ -208,22 +224,35 @@ public final class GatehouseNeoForgeCommands {
     private static int execute(CommandContext<CommandSourceStack> context, Supplier<NeoForgeRuntime> supplier,
                                AdminCommand command) {
         NeoForgeRuntime runtime = supplier.get();
-        if (runtime == null || runtime.adminCommands() == null || runtime.commandExecutor() == null) {
-            return fail(context, Messages.get("command.not_available"));
-        }
         CommandSourceStack source = context.getSource();
-        runtime.commandExecutor().execute(() -> runtime.adminCommands().execute(command, principalOf(source))
-                .whenComplete((result, error) -> source.getServer().execute(() -> {
+        AdminCapability capability = NeoForgeStaff.capability(source);
+        if (capability == null) return fail(context, Messages.get("provider.not_authorized"));
+        boolean ready = runtime != null && runtime.adminCommands() != null && runtime.commandExecutor() != null;
+        CompletionStage<AdminCommandResult> outcome;
+        if (ready) {
+            outcome = CompletableFuture.supplyAsync(() -> runtime.adminCommands()
+                    .execute(command, NeoForgeStaff.principal(source, capability)), runtime.commandExecutor())
+                    .thenCompose(Function.identity());
+        } else if (runtime != null && command.kind() == AdminCommand.Kind.RELOAD && capability == AdminCapability.MANAGE) {
+            // Startup failed, usually because of a typo in config.json. A reload is the way back.
+            outcome = GatehouseNeoForgeMod.reloadAsync();
+        } else {
+            return fail(context, Messages.get(runtime == null ? "command.not_available" : "command.start_failed"));
+        }
+        boolean toPlayer = source.getEntity() instanceof ServerPlayer;
+        CompletableFuture<Void> answered = outcome.handle((result, error) -> CompletableFuture.runAsync(() -> {
                     if (error != null) source.sendFailure(Component.literal(Messages.get("command.decision_failed", safeMessage(error))));
-                    else if (result.succeeded()) source.sendSuccess(() -> Component.literal(AdminResultRenderer.render(result)), false);
+                    else if (result.succeeded()) source.sendSuccess(() -> toPlayer
+                            ? NeoForgeChat.component(StaffChat.result(result, capability))
+                            : Component.literal(AdminResultRenderer.render(result)), false);
                     else source.sendFailure(Component.literal(result.message()));
-                })));
+                }, source.getServer())).thenCompose(Function.identity()).toCompletableFuture();
+        if (source.getTextName().equals("Rcon")) {
+            // An RCON client reads its answer as soon as this method returns.
+            long deadline = System.nanoTime() + RCON_WAIT_NANOS;
+            source.getServer().managedBlock(() -> answered.isDone() || System.nanoTime() - deadline > 0);
+        }
         return 1;
-    }
-
-    private static Optional<WhitelistRequest> resolve(NeoForgeRuntime runtime, String value) {
-        try { return runtime.find(UUID.fromString(value)); }
-        catch (IllegalArgumentException ignored) { return runtime.active(value); }
     }
 
     private static Optional<RequestStatus> parseStatus(String value) {
@@ -232,7 +261,6 @@ public final class GatehouseNeoForgeCommands {
         catch (IllegalArgumentException ignored) { throw new IllegalArgumentException("invalid request status: " + value); }
     }
 
-    private static String shortId(UUID id) { return id.toString().substring(0, 8); }
     private static int fail(CommandContext<CommandSourceStack> context, String message) {
         context.getSource().sendFailure(Component.literal(message));
         return 0;

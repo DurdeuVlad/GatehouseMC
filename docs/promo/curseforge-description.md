@@ -1,15 +1,17 @@
 ![Gatehouse](https://media.forgecdn.net/attachments/2448/6/banner-png.png)
 
-**Whitelist requests that run themselves.** On an offline-mode server, an unknown player who tries to join is turned away by the whitelist, and Gatehouse quietly files a request for them. Your staff approve it in game, from the console, or with one button on Discord or Telegram. The player reconnects and plays. Players install nothing.
+**Whitelist requests that run themselves.** An unknown player tries to join, the whitelist turns them away, and Gatehouse quietly files a request. Your staff approve it in game, from the console, or with one button in Discord or Telegram. The player reconnects and plays. Players install nothing.
 
 ## Why server owners use it
 
-*   **No forms, no "DM an admin".** Trying to join *is* the request. The player sees a clear message telling them it was submitted and to try again after approval.
-*   **Approve from your phone.** Optional Discord and Telegram bots post each request with **Approve**, **Deny**, **Block** and **Undo** buttons. Every click asks to confirm, and only the users and roles you allow can click.
-*   **Minecraft's whitelist stays in charge.** Approving adds the name to the normal `whitelist.json`; undoing removes it. Gatehouse never replaces vanilla access control, so removing the mod breaks nothing.
-*   **Built to be left alone.** Requests live in SQLite and survive restarts. If Discord or Telegram is down, notifications wait in an outbox and go out later. Retries never create duplicate requests.
-*   **Spam-proof.** Rate limits for new requests, a cap on pending requests, a cooldown after a denial (24 hours by default) and permanent blocks for troublemakers.
-*   **Private by design.** No IP addresses are stored. Bot tokens can come from environment variables such as `${DISCORD_TOKEN}` and are never written back to disk.
+*   **No forms, no "DM an admin".** Trying to join *is* the request. The player sees a clear message that it was submitted.
+*   **Works the moment you install it.** Staff who are online get a chat message with **Approve** and **Deny** buttons. No config needed.
+*   **Approve from your phone.** Run `/gatehouse setup discord` or `telegram`, enter a code in the chat you want, done. No channel or user IDs to look up.
+*   **Minecraft's whitelist stays in charge.** Approving adds the player to the normal `whitelist.json`; undoing removes them. Removing the mod breaks nothing.
+*   **Made for modpacks.** Tested on a dedicated server beside 192 other mods. Its libraries are private, so they do not clash with other mods.
+*   **Built to be left alone.** Requests survive restarts. If Discord or Telegram is down, messages go out later.
+*   **Spam-proof.** Rate limits, a cap on open requests, a cooldown after a denial and permanent blocks.
+*   **Private by design.** No IP addresses are stored.
 
 ## What players see
 
@@ -20,43 +22,41 @@
 | Denied | Your whitelist request was denied. You may request again in 23h 54m. |
 | Blocked | Whitelist requests for *name* are blocked. Contact a server administrator. |
 
-All messages are translatable. English and Romanian ship in the jar (`"language": "ro_ro"` in the config).
+Player messages come in English, German, Spanish, French, Brazilian Portuguese, Russian, Simplified Chinese and Romanian.
 
 ## Commands
 
-Everything lives under `/gatehouse`, with tab-complete:
-
 | Command | What it does |
 | --- | --- |
-| <code>/gatehouse requests [pending / approved / denied / blocked / all]</code> | The request queue, 10 per page |
-| <code>/gatehouse show &lt;name or id&gt;</code> | One request: status, offline UUID, attempts |
-| <code>/gatehouse approve / deny / block &lt;name&gt; [reason]</code> | Decide a request |
-| <code>/gatehouse undo &lt;name&gt;</code> / <code>unblock &lt;name&gt;</code> | Reverse a decision |
-| <code>/gatehouse setup discord / telegram</code> | Link staff accounts with a one-time code |
-| <code>/gatehouse status</code> / <code>reload</code> | Health check, reload the config |
+| <code>/gatehouse requests</code> | Who is waiting |
+| <code>/gatehouse approve / deny / block &lt;player&gt; [reason]</code> | Decide a request |
+| <code>/gatehouse undo / reopen / unblock &lt;player&gt;</code> | Change your mind |
+| <code>/gatehouse setup discord / telegram</code> | Connect a chat |
+| <code>/gatehouse status</code> / <code>reload</code> | Check that everything works, reload the config |
 
-Separate permission levels for viewing (2), deciding (3) and managing (4) are set in the config. The same commands work from the server console, and Discord gets a `/gatehouse` slash command.
+LuckPerms and other permission mods can grant `gatehousemc.view`, `gatehousemc.decide` and `gatehousemc.manage`. Without one, operator levels 2, 3 and 4 apply.
 
 ## Quick start
 
-1.  Set `online-mode=false` and `white-list=true` in `server.properties`.
-2.  Drop the jar matching your loader and Minecraft version into `mods/` (Fabric also needs Fabric API).
-3.  Start the server once. Gatehouse creates `config/gatehousemc/config.json` and its request database.
-4.  Optional: enable Discord or Telegram in the config, then run `/gatehouse setup discord` to link your staff.
+1.  Set `white-list=true` in `server.properties`.
+2.  Put the jar for your loader and Minecraft version into `mods/` (Fabric also needs Fabric API).
+3.  Start the server.
+
+Works with online mode, offline mode, and behind Velocity or Geyser with Floodgate.
 
 ## Supported versions
 
 | Minecraft | Fabric | NeoForge | Forge | Gatehouse |
 | --- | --- | --- | --- | --- |
-| 1.21.1 | Yes | Yes | | 1.2.2 |
-| 1.20.1 | | | Yes | 1.2.2 |
+| 1.21.1 | Yes | Yes | | 1.3.0 |
+| 1.20.1 | | | Yes | 1.3.0 |
 | 1.14.4 to 1.21.4 | Yes | | | 1.0.2 (older feature set) |
 
 Server-side only. License: MIT, free to include in any modpack or server pack.
 
 ## Offline-mode notice
 
-Servers with `online-mode=false` do not check account ownership with Mojang or Microsoft. Approving a username gives access to the offline profile for that name; it does not authenticate the account. Gatehouse makes whitelisting easy, it does not make offline mode secure.
+Servers with `online-mode=false` do not check who owns a name. Approving a name lets in anyone who joins with it.
 
 Source: [GitHub](https://github.com/DurdeuVlad/GatehouseMC) · Issues: [GitHub issues](https://github.com/DurdeuVlad/GatehouseMC/issues) · Setup guide: [README](https://github.com/DurdeuVlad/GatehouseMC/blob/main/README.md)
 

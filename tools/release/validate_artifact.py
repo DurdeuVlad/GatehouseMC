@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import re
 import sys
 import zipfile
 from pathlib import Path
+
+PRIVATE_LIBRARIES = "META-INF/libraries/"
 
 
 def fail(message: str) -> None:
@@ -42,33 +45,6 @@ def contains_path(archive: zipfile.ZipFile, name: str) -> bool:
     return False
 
 
-def nested_archives(archive: zipfile.ZipFile) -> list[tuple[str, zipfile.ZipFile]]:
-    result = []
-    for nested_name in archive.namelist():
-        if not any(nested_name.startswith(prefix) for prefix in ("META-INF/jars/", "META-INF/jarjar/", "META-INF/libraries/")):
-            continue
-        if not nested_name.endswith(".jar"):
-            continue
-        try:
-            result.append((nested_name, zipfile.ZipFile(io.BytesIO(archive.read(nested_name)))))
-        except zipfile.BadZipFile:
-            fail(f"nested dependency is not a valid jar: {nested_name}")
-    return result
-
-
-def module_archives(archive: zipfile.ZipFile) -> list[tuple[str, zipfile.ZipFile]]:
-    """Return only NeoForge module-layer Jar-in-Jar archives.
-
-    Files under META-INF/libraries are private runtime resources loaded by
-    Gatehouse and are deliberately not exposed as NeoForge modules.
-    """
-    return [
-        (name, nested)
-        for name, nested in nested_archives(archive)
-        if name.startswith(("META-INF/jars/", "META-INF/jarjar/"))
-    ]
-
-
 def package_names(entries: list[str]) -> set[str]:
     packages = set()
     for name in entries:
@@ -76,23 +52,6 @@ def package_names(entries: list[str]) -> set[str]:
             continue
         packages.add(name.rsplit("/", 1)[0])
     return packages
-
-
-def validate_no_duplicate_packages(archive: zipfile.ZipFile) -> None:
-    modules = [("outer artifact", archive.namelist())]
-    nested = module_archives(archive)
-    modules.extend((name, nested_archive.namelist()) for name, nested_archive in nested)
-    owners: dict[str, list[str]] = {}
-    for module_name, entries in modules:
-        for package in package_names(entries):
-            owners.setdefault(package, []).append(module_name)
-    collisions = {package: owners_list for package, owners_list in owners.items() if len(owners_list) > 1}
-    for _, nested_archive in nested:
-        nested_archive.close()
-    if collisions:
-        details = "; ".join(f"{package}: {', '.join(owners_list)}"
-                             for package, owners_list in sorted(collisions.items()))
-        fail(f"duplicate Java packages across artifact modules: {details}")
 
 
 def require(text: str, pattern: str, label: str) -> None:
@@ -127,8 +86,7 @@ def validate_forge(archive: zipfile.ZipFile, version: str, minecraft: str) -> No
         fail("Forge entrypoint class is missing")
 
 
-def validate_neoforge(archive: zipfile.ZipFile, version: str, minecraft: str,
-                      compatibility_profile: str | None = None) -> None:
+def validate_neoforge(archive: zipfile.ZipFile, version: str, minecraft: str) -> None:
     metadata = read_text(archive, "META-INF/neoforge.mods.toml")
     require(metadata, r'(?m)^modId="gatehousemc"$', "NeoForge mod id")
     require(metadata, rf'(?m)^version="{re.escape(version)}"$', "NeoForge mod version")
@@ -139,36 +97,36 @@ def validate_neoforge(archive: zipfile.ZipFile, version: str, minecraft: str,
     if "com/gatehousemc/platform/neoforge/GatehouseNeoForgeMod.class" not in archive.namelist():
         fail("NeoForge entrypoint class is missing")
 
-    outer_names = set(archive.namelist())
-    nested = nested_archives(archive)
-    nested_names = {entry for _, nested_archive in nested for entry in nested_archive.namelist()}
-    for _, nested_archive in nested:
-        nested_archive.close()
-    all_nested_names = nested_names
 
-    if compatibility_profile == "grieflogger":
-        filename = Path(getattr(archive, "filename", "")).name
-        if not filename.endswith("-grieflogger-compat.jar"):
-            fail("GriefLogger compatibility artifact has the wrong filename")
-        if any(name.startswith("org/sqlite/") or "/org/sqlite/" in name for name in outer_names | all_nested_names):
-            fail("GriefLogger compatibility artifact must not contain SQLite")
-        if not contains_path(archive, "net/dv8tion/jda/api/JDA.class"):
-            fail("GriefLogger compatibility artifact is missing JDA")
-    else:
-        sqlite_private_resource = "META-INF/libraries/sqlite-jdbc.jar" in outer_names
-        if "org/sqlite/JDBC.class" not in outer_names and not sqlite_private_resource:
-            fail("NeoForge normal artifact must contain SQLite in the outer jar or private libraries")
-        collision_prefixes = ("org/sqlite/", "com/google/protobuf/", "com/google/crypto/tink/")
-        module_archives_open = module_archives(archive)
-        module_names = {
-            entry for _, nested_archive in module_archives_open for entry in nested_archive.namelist()
-        }
-        for _, nested_archive in module_archives_open:
-            nested_archive.close()
-        if any(name.startswith(collision_prefixes) for name in module_names):
-            fail("NeoForge artifact contains a collision-prone nested runtime package")
+def validate_private_libraries(archive: zipfile.ZipFile) -> None:
+    """Require the bundled libraries, and require that no other mod can see them.
 
-    validate_no_duplicate_packages(archive)
+    Everything Gatehouse bundles lives in META-INF/libraries and is loaded by its
+    own class loader. The only Jar-in-Jar entry allowed is the Fabric permissions
+    API, which is itself a mod that several mods share.
+    """
+    index = {}
+    for line in read_text(archive, PRIVATE_LIBRARIES + "index.txt").splitlines():
+        checksum, _, name = line.partition(" ")
+        index[name] = checksum
+    shipped = {
+        name[len(PRIVATE_LIBRARIES):] for name in archive.namelist()
+        if name.startswith(PRIVATE_LIBRARIES) and name.endswith(".jar")
+    }
+    if shipped != set(index):
+        fail(f"private library index does not match the bundled jars: {sorted(shipped ^ set(index))}")
+    for name, checksum in index.items():
+        if hashlib.sha256(archive.read(PRIVATE_LIBRARIES + name)).hexdigest() != checksum:
+            fail(f"private library checksum does not match: {name}")
+
+    for name in archive.namelist():
+        if name.startswith(("META-INF/jars/", "META-INF/jarjar/")) and name.endswith(".jar"):
+            if not name.rsplit("/", 1)[1].startswith("fabric-permissions-api"):
+                fail(f"library is exposed to other mods through Jar-in-Jar: {name}")
+    foreign = sorted(package for package in package_names(archive.namelist())
+                     if not package.startswith("com/gatehousemc"))
+    if foreign:
+        fail(f"library classes are exposed to other mods in the outer jar: {foreign[:5]}")
 
 
 def main() -> None:
@@ -177,7 +135,6 @@ def main() -> None:
     parser.add_argument("--loader", choices=("fabric", "forge", "neoforge"), required=True)
     parser.add_argument("--minecraft", required=True)
     parser.add_argument("--version", required=True)
-    parser.add_argument("--compatibility-profile")
     args = parser.parse_args()
 
     if not args.artifact.is_file():
@@ -187,9 +144,9 @@ def main() -> None:
             required = [
                 "assets/gatehousemc/icon.png",
                 "com/gatehousemc/application/AdmissionWorker.class",
+                "org/sqlite/JDBC.class",
+                "net/dv8tion/jda/api/JDA.class",
             ]
-            if not (args.loader == "neoforge" and args.compatibility_profile == "grieflogger"):
-                required.append("org/sqlite/JDBC.class")
             for required_path in required:
                 if not contains_path(archive, required_path):
                     fail(f"runtime content is missing: {required_path}")
@@ -198,7 +155,8 @@ def main() -> None:
             elif args.loader == "forge":
                 validate_forge(archive, args.version, args.minecraft)
             else:
-                validate_neoforge(archive, args.version, args.minecraft, args.compatibility_profile)
+                validate_neoforge(archive, args.version, args.minecraft)
+            validate_private_libraries(archive)
     except zipfile.BadZipFile as error:
         fail(f"not a valid zip/jar: {error}")
     print(f"validated {args.loader} {args.minecraft} {args.version}: {args.artifact}")

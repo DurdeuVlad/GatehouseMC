@@ -3,7 +3,7 @@
   "id": "gatehousemc",
   "version": "${version}",
   "name": "GatehouseMC",
-  "description": "Server-side whitelist gatehouse for offline-mode Minecraft servers.",
+  "description": "Turns whitelist rejections into requests your staff can approve in-game, on Discord, or on Telegram. Server only.",
   "authors": ["GatehouseMC contributors"],
   "contact": {
     "homepage": "https://github.com/DurdeuVlad/GatehouseMC",
@@ -22,8 +22,8 @@
     "gatehousemc.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=${loader_version}",
-    "fabric": "*",
+    "fabricloader": ">=${minimum_loader_version}",
+    "fabric-api": "*",
     "minecraft": "${minecraft_version}",
     "java": ">=21"
   },

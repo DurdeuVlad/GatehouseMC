@@ -4,7 +4,8 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        if (!project.providers.gradleProperty("enableForge").isPresent()) {
+        if (!project.providers.gradleProperty("enableForge").isPresent()
+                && !project.providers.gradleProperty("skipFabric").isPresent()) {
             classpath "net.fabricmc:fabric-loom:${loom_version}"
         }
     }
@@ -12,7 +13,8 @@ buildscript {
 
 plugins { id "maven-publish" }
 
-def forgeLane = providers.gradleProperty("enableForge").isPresent()
+// -PskipFabric builds only the core and NeoForge, for machines that cannot reach Fabric's Maven.
+def forgeLane = providers.gradleProperty("enableForge").isPresent() || providers.gradleProperty("skipFabric").isPresent()
 if (!forgeLane) apply plugin: "fabric-loom"
 
 version = project.mod_version
@@ -45,34 +47,15 @@ if (!forgeLane) {
         modImplementation "net.fabricmc:fabric-loader:${loader_version}"
         modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
 
+        // Players' permissions, so LuckPerms can grant Gatehouse access without operator status.
+        // Small, meant to be nested, and shared: Fabric Loader keeps only the newest copy.
+        modImplementation "me.lucko:fabric-permissions-api:${fabric_permissions_version}"
+        include "me.lucko:fabric-permissions-api:${fabric_permissions_version}"
+
+        // Compile against these; the published jar carries them through private-libraries.gradle.
         implementation "org.xerial:sqlite-jdbc:${sqlite_version}"
-        include "org.xerial:sqlite-jdbc:${sqlite_version}"
-
         implementation "net.dv8tion:JDA:${jda_version}"
-        include "net.dv8tion:JDA:${jda_version}"
         implementation "org.slf4j:slf4j-api:${slf4j_version}"
-        include "org.slf4j:slf4j-api:${slf4j_version}"
-
-        // Fabric Loom's include configuration does not automatically nest JDA's
-        // transitive runtime dependencies. Keep these versions explicit so the
-        // published mod also works on a clean dedicated server.
-        include "net.sf.trove4j:core:3.1.0"
-        include "com.fasterxml.jackson.core:jackson-annotations:2.22"
-        include "com.fasterxml.jackson.core:jackson-core:2.22.0"
-        include "com.fasterxml.jackson.core:jackson-databind:2.22.0"
-        include "com.google.crypto.tink:tink:1.18.0"
-        include "com.google.code.findbugs:jsr305:3.0.2"
-        include "com.google.errorprone:error_prone_annotations:2.22.0"
-        include "com.google.protobuf:protobuf-java:4.28.2"
-        include "com.neovisionaries:nv-websocket-client:2.14"
-        include "com.squareup.okhttp3:okhttp-jvm:5.4.0"
-        include "com.squareup.okio:okio-jvm:3.17.0"
-        include "org.jetbrains.kotlin:kotlin-stdlib:2.2.21"
-        include "org.jetbrains:annotations:13.0"
-        include "club.minnced:opus-java:1.1.1"
-        include "club.minnced:opus-java-api:1.1.1"
-        include "club.minnced:opus-java-natives:1.1.1"
-        include "org.apache.commons:commons-collections4:4.5.0"
 
         testImplementation platform("org.junit:junit-bom:${junit_version}")
         testImplementation "org.junit.jupiter:junit-jupiter"
@@ -82,8 +65,11 @@ if (!forgeLane) {
     processResources {
         inputs.property "version", project.version
 
+        filesMatching("gatehousemc/build.properties") {
+            expand "version": project.version
+        }
         filesMatching("fabric.mod.json") {
-            expand "version": project.version, "loader_version": project.loader_version, "fabric_version": project.fabric_version, "minecraft_version": project.minecraft_version
+            expand "version": project.version, "minimum_loader_version": project.minimum_fabric_loader_version, "minecraft_version": project.minecraft_version
         }
     }
 }
@@ -109,6 +95,8 @@ if (!forgeLane) {
     test {
     useJUnitPlatform()
     }
+
+    apply from: "gradle/private-libraries.gradle"
 
     publishing {
     publications {
