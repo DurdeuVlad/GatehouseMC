@@ -43,6 +43,10 @@ class AdmissionWorkerTest {
                     Thread.sleep(10);
                 }
                 assertEquals(100, repository.findLatestByName("burstplayer").orElseThrow().attemptCount());
+                // The row is saved just before the worker marks itself idle.
+                while (System.nanoTime() < deadline && worker.pendingWorkUnits() > 0) {
+                    Thread.sleep(10);
+                }
                 assertEquals(0, worker.pendingWorkUnits());
             } finally {
                 worker.close();
