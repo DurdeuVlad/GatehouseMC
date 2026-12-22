@@ -33,6 +33,9 @@ class ProviderPrincipalRegistryTest {
         assertThrows(IllegalStateException.class, () -> registry.remove(
                 new AdminPrincipal("discord", "123456789012345678", "admin"),
                 "discord", "123456789012345678"));
+        assertThrows(IllegalStateException.class, () -> registry.add(
+                new AdminPrincipal("discord", "123456789012345678", "admin"),
+                "discord", "123456789012345678", AdminCapability.VIEW));
     }
 
     @Test

@@ -77,8 +77,7 @@ public final class AdminCommandService {
                 case PROVIDER_TEST -> runtimeControl == null ? complete(unavailable())
                         : runtimeControl.providerTest(command.provider().orElseThrow());
                 case ADMIN_LIST -> complete(adminList(command));
-                case ADMIN_ADD -> complete(adminAdd(command, actor));
-                case ADMIN_REMOVE -> complete(adminRemove(command, actor));
+                case ADMIN_ADD, ADMIN_REMOVE -> complete(changeAdmins(command, actor));
                 case SETUP_STATUS -> complete(setup == null ? unavailable() : setup.status(provider -> runtimeControl.botLink(provider).isPresent()));
                 case SETUP_PROVIDER -> complete(setup == null ? unavailable() : setup.guide(command.provider().orElseThrow(),
                         runtimeControl == null ? Optional.empty() : runtimeControl.botLink(command.provider().orElseThrow())));
@@ -171,6 +170,15 @@ public final class AdminCommandService {
         return AdminCommandResult.success(AdminCommand.Kind.ADMIN_LIST,
                 principals.list(command.provider().orElseThrow()),
                 "Configured principals for " + command.provider().orElseThrow());
+    }
+
+    private AdminCommandResult changeAdmins(AdminCommand command, AdminPrincipal actor) {
+        try {
+            return command.kind() == AdminCommand.Kind.ADMIN_ADD ? adminAdd(command, actor) : adminRemove(command, actor);
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            // These say what is wrong, for example that an ID is not a Discord ID.
+            return AdminCommandResult.error(AdminCommandResultCode.INVALID_ARGUMENT, refused.getMessage());
+        }
     }
 
     private AdminCommandResult adminAdd(AdminCommand command, AdminPrincipal actor) {

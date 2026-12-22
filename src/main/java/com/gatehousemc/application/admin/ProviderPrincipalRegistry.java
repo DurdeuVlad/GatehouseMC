@@ -3,6 +3,8 @@ package com.gatehousemc.application.admin;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.config.ConfigWriter;
 import com.gatehousemc.domain.AdminPrincipal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,6 +18,8 @@ import java.util.concurrent.ConcurrentMap;
 
 /** Runtime principal registry used by authorization and admin commands. */
 public final class ProviderPrincipalRegistry {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ProviderPrincipalRegistry.class);
+
     private final ConcurrentMap<String, List<ModConfig.Principal>> principals = new ConcurrentHashMap<>();
     private final ConfigWriter configWriter;
     private final Path configFile;
@@ -53,11 +57,16 @@ public final class ProviderPrincipalRegistry {
         Objects.requireNonNull(access, "access");
         ModConfig.Principal principal = parsePrincipal(normalizedProvider, rawPrincipal, access);
         List<ModConfig.Principal> current = new ArrayList<>(list(normalizedProvider));
+        if (access != AdminCapability.MANAGE) current.stream()
+                .filter(existing -> existing.kind().equals(principal.kind()) && existing.id().equals(principal.id()))
+                .findFirst().ifPresent(existing -> requireAnotherManager(actor, normalizedProvider, existing, current));
         current.removeIf(existing -> existing.kind().equals(principal.kind()) && existing.id().equals(principal.id()));
         current.add(principal);
         List<ModConfig.Principal> updated = List.copyOf(current);
         persist(normalizedProvider, updated);
         principals.put(normalizedProvider, updated);
+        LOGGER.info("{} ({} {}) gave {} access on {} to {} {}", actor.displayName(), actor.provider(), actor.externalId(),
+                principal.access(), normalizedProvider, principal.kind(), principal.id());
         return "Added " + principal.kind().toLowerCase(Locale.ROOT) + " " + principal.id()
                 + " to " + normalizedProvider + " with " + principal.access();
     }
@@ -71,15 +80,23 @@ public final class ProviderPrincipalRegistry {
                 .filter(principal -> principal.kind().equals(target.kind()) && principal.id().equals(target.id()))
                 .findFirst();
         if (existing.isEmpty()) return "No such principal is configured for " + normalizedProvider + ".";
-        if (actor.provider().equals(normalizedProvider) && existing.get().access().equals("MANAGE")
-                && current.stream().filter(principal -> principal.access().equals("MANAGE")).count() <= 1) {
-            throw new IllegalStateException("The final MANAGE principal for " + normalizedProvider + " cannot be removed remotely.");
-        }
+        requireAnotherManager(actor, normalizedProvider, existing.get(), current);
         current.remove(existing.get());
         List<ModConfig.Principal> updated = List.copyOf(current);
         persist(normalizedProvider, updated);
         principals.put(normalizedProvider, updated);
+        LOGGER.info("{} ({} {}) removed {} {} on {}", actor.displayName(), actor.provider(), actor.externalId(),
+                target.kind(), target.id(), normalizedProvider);
         return "Removed " + target.id() + " from " + normalizedProvider + ".";
+    }
+
+    /** Nobody can lock everyone out of a chat from inside that chat. */
+    private static void requireAnotherManager(AdminPrincipal actor, String provider, ModConfig.Principal leaving,
+                                              List<ModConfig.Principal> current) {
+        if (actor.provider().equals(provider) && leaving.access().equals("MANAGE")
+                && current.stream().filter(principal -> principal.access().equals("MANAGE")).count() <= 1) {
+            throw new IllegalStateException("The final MANAGE principal for " + provider + " cannot be removed remotely.");
+        }
     }
 
     private void persist(String provider, List<ModConfig.Principal> updated) {

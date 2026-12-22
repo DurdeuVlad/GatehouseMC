@@ -196,6 +196,44 @@ class DiscordApprovalInterfaceTest {
     }
 
     @Test
+    void theStrongestRoleCounts() {
+        List<ModConfig.Principal> principals = List.of(new ModConfig.Principal("ROLE", "1", "VIEW"),
+                new ModConfig.Principal("ROLE", "2", "MANAGE"), new ModConfig.Principal("USER", "42", "DECIDE"));
+
+        assertEquals("role:2", DiscordApprovalInterface.strongest(principals, "7", List.of("1", "2"), "Alex").externalId());
+        assertEquals("42", DiscordApprovalInterface.strongest(principals, "42", List.of("1"), "Alex").externalId());
+        assertEquals("7", DiscordApprovalInterface.strongest(principals, "7", List.of(), "Alex").externalId());
+    }
+
+    @Test
+    void namesAreShownExactlyAsWritten() {
+        assertEquals("Player: \\_Steve\\_", DiscordApprovalInterface.plain("Player: _Steve_"));
+        assertEquals("https://discord.com/?client_id=1&guild_id=2",
+                DiscordApprovalInterface.plain("https://discord.com/?client_id=1&guild_id=2"));
+    }
+
+    @Test
+    void aMessageInAChannelThatIsNoLongerUsedIsLeftAlone() {
+        FakeDiscordTransport transport = new FakeDiscordTransport() {
+            @Override
+            public CompletableFuture<Void> editMessage(String channelId, String messageId, String text, UUID requestId, RequestStatus status) {
+                return CompletableFuture.failedFuture(new IllegalStateException("no such channel"));
+            }
+        };
+        ModConfig.Discord config = new ModConfig.Discord(true, "token", "guild1", "channel1", List.of("mod"), List.of());
+        DiscordApprovalInterface discord = new DiscordApprovalInterface(config, null, transport);
+        RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("TestPlayer"), RequestStatus.PENDING,
+                1, Instant.EPOCH, Instant.EPOCH, null, null, null);
+
+        discord.update(new PublicationRef("discord", "old-channel", "5"), request).toCompletableFuture().join();
+        assertEquals(ProviderHealth.HEALTHY, discord.health());
+
+        assertThrows(java.util.concurrent.CompletionException.class, () ->
+                discord.update(new PublicationRef("discord", "channel1", "5"), request).toCompletableFuture().join());
+        assertEquals(ProviderHealth.DEGRADED, discord.health());
+    }
+
+    @Test
     void connectsByItselfOnceDiscordIsReachable() throws Exception {
         java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
         CompletableFuture<Void> connected = new CompletableFuture<>();
@@ -329,7 +367,7 @@ class DiscordApprovalInterfaceTest {
         assertTrue(ex.getCause().getMessage().contains("Discord bot lacks View Channel permission there"));
     }
 
-    private static final class FakeDiscordTransport implements DiscordTransport {
+    private static class FakeDiscordTransport implements DiscordTransport {
         boolean failNext;
         String nextMessageId = "default";
         String lastText;

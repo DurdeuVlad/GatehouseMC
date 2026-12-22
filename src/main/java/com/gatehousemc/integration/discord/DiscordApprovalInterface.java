@@ -3,13 +3,11 @@ package com.gatehousemc.integration.discord;
 import com.gatehousemc.application.DecisionService;
 import com.gatehousemc.application.ConfirmationStore;
 import com.gatehousemc.application.ExternalCommandRateLimiter;
-import com.gatehousemc.application.admin.RequestAction;
-import com.gatehousemc.application.admin.RequestActionPolicy;
+import com.gatehousemc.application.admin.AdminCapability;
 import com.gatehousemc.application.admin.AdminCommand;
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandService;
 import com.gatehousemc.application.admin.AdminResultRenderer;
-import com.gatehousemc.application.admin.RequestReference;
 import com.gatehousemc.application.admin.SetupService;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.*;
@@ -17,8 +15,8 @@ import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.integration.common.ApprovalMessageRenderer;
 import com.gatehousemc.integration.common.CallbackActionParser;
 import com.gatehousemc.integration.common.CallbackActionParser.ParsedCallback;
-import com.gatehousemc.integration.common.CallbackActionParser.CallbackKind;
 import com.gatehousemc.integration.common.ErrorText;
+import com.gatehousemc.integration.common.RequestButtons;
 import com.gatehousemc.port.ApprovalInterface;
 import com.gatehousemc.port.ProviderHealth;
 import net.dv8tion.jda.api.JDA;
@@ -37,17 +35,20 @@ import net.dv8tion.jda.api.exceptions.InvalidTokenException;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.buttons.Button;
+import net.dv8tion.jda.api.interactions.Interaction;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 
+import net.dv8tion.jda.api.utils.MarkdownSanitizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,7 +66,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
 
     private final ModConfig.Discord config;
     private final DecisionService decisions;
-    private final ConfirmationStore confirmations;
+    private final RequestButtons buttons;
     private final AdminCommandService adminCommands;
     private final ExternalCommandRateLimiter commandRateLimiter;
     private volatile ProviderHealth health = ProviderHealth.STOPPED;
@@ -80,7 +81,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     public DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions) {
         this.config = config;
         this.decisions = decisions;
-        this.confirmations = new ConfirmationStore(Instant::now);
+        this.buttons = new RequestButtons(decisions, null, new ConfirmationStore(Instant::now));
         this.adminCommands = null;
         this.commandRateLimiter = new ExternalCommandRateLimiter(Instant::now);
     }
@@ -110,7 +111,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
                                      AdminCommandService adminCommands) {
         this.config = config;
         this.decisions = decisions;
-        this.confirmations = confirmations;
+        this.buttons = new RequestButtons(decisions, adminCommands, confirmations);
         this.adminCommands = adminCommands;
         this.commandRateLimiter = new ExternalCommandRateLimiter(Instant::now);
         this.transport = transport;
@@ -333,7 +334,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         String destination = destination();
         CompletionStage<String> send;
         try {
-            send = current.sendMessage(destination, render(request), request.id(), request.status());
+            send = current.sendMessage(destination, plain(render(request)), request.id(), request.status());
         } catch (RuntimeException error) {
             LOGGER.error("discord.publish_failed destination={}: {}", destination, error.getMessage());
             return CompletableFuture.failedFuture(error);
@@ -355,11 +356,11 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     public CompletionStage<Void> update(PublicationRef publication, RequestView request) {
         DiscordTransport current = transport;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Discord is stopped"));
-        return current.editMessage(publication.containerId(), publication.messageId(), render(request), request.id(), request.status())
+        return current.editMessage(publication.containerId(), publication.messageId(), plain(render(request)), request.id(), request.status())
                 .thenCompose(ignored -> {
                     if (!request.status().isTerminal()) return CompletableFuture.completedFuture(null);
                     return current.sendActionFollowUp(publication.containerId(), publication.messageId(),
-                                    followUpMessage(request), request.id(), request.status())
+                                    plain(followUpMessage(request)), request.id(), request.status())
                             .exceptionally(error -> {
                                 LOGGER.warn("discord.followup_failed destination={}: {}", publication.containerId(), error.getMessage());
                                 return null;
@@ -367,6 +368,8 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
                 })
                 .thenRun(() -> delivered("update"))
                 .exceptionallyCompose(error -> {
+                    // Requests from before the chat was moved: the old channel no longer matters.
+                    if (!publication.containerId().equals(destination())) return CompletableFuture.completedFuture(null);
                     lastActionableError = safeError(error);
                     if (health != ProviderHealth.STOPPED) health = ProviderHealth.DEGRADED;
                     return CompletableFuture.failedFuture(error);
@@ -390,78 +393,30 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
             event.reply("Rate limited; retry in " + Math.max(1, rate.retryAfter().toSeconds()) + "s.").setEphemeral(true).queue();
             return;
         }
-        AdminPrincipal principal = principalOf(event);
-        switch (callback.kind()) {
-            case PRIMARY -> {
-                Optional<RequestView> request = decisions.findRequest(callback.requestId());
-                if (request.isEmpty()) {
-                    event.reply(Messages.get("command.request_not_found")).setEphemeral(true).queue();
-                    return;
-                }
-                RequestView current = request.get();
-                RequestAction requestedAction = requestAction(callback.action(), current.status());
-                if (!RequestActionPolicy.allows(current.status(), requestedAction)) {
-                    event.reply(ApprovalMessageRenderer.render(current)).setEphemeral(true).queue();
-                    return;
-                }
-                ConfirmationStore.Confirmation confirmation = confirmations.issue(
-                        principal.provider(), principal.externalId(), current.id(), requestedAction, current.status());
-                String player = current.identity().exactUsername();
-                String shortId = shortId(current.id());
-                String confirmMsg = confirmMessage(requestedAction, player, shortId);
-                Button confirmBtn = Button.danger(CallbackActionParser.formatConfirmToken(confirmation.token()), Messages.get("button.confirm"));
-                Button cancelBtn = Button.secondary(CallbackActionParser.formatCancelToken(confirmation.token()), Messages.get("button.cancel"));
-                event.editMessage(confirmMsg).setComponents(ActionRow.of(confirmBtn, cancelBtn)).queue();
+        event.deferEdit().queue();
+        buttons.press(callback, principalOf(event)).whenComplete((result, error) -> {
+            if (error != null) {
+                event.getHook().sendMessage(Messages.get("provider.decision_failed")).setEphemeral(true).queue();
+                return;
             }
-            case CONFIRM -> {
-                if (callback.token() == null) {
-                    event.deferEdit().queue();
-                    decisions.decide(callback.requestId(), callback.action(), principal, Optional.empty())
-                            .thenAccept(result -> event.getHook().sendMessage(result.message()).setEphemeral(true).queue())
-                            .exceptionally(error -> { event.getHook().sendMessage(Messages.get("provider.decision_failed")).setEphemeral(true).queue(); return null; });
-                    return;
-                }
-                ConfirmationStore.Confirmation pending = confirmations.find(callback.token()).orElse(null);
-                if (pending == null) {
-                    event.reply(Messages.get("confirm.expired")).setEphemeral(true).queue();
-                    return;
-                }
-                Optional<RequestView> current = decisions.findRequest(pending.requestId());
-                ConfirmationStore.ConsumeResult consumed = confirmations.consume(callback.token(), principal.provider(),
-                        principal.externalId(), current.map(RequestView::status).orElse(null));
-                if (consumed.status() != ConfirmationStore.ConsumeStatus.CONSUMED) {
-                    event.reply(confirmationFailure(consumed.status(), current)).setEphemeral(true).queue();
-                    return;
-                }
-                event.deferEdit().queue();
-                executeConfirmation(pending, principal)
-                        .thenAccept(result -> event.getHook().sendMessage(result.message()).setEphemeral(true).queue())
-                        .exceptionally(error -> { event.getHook().sendMessage(Messages.get("provider.decision_failed")).setEphemeral(true).queue(); return null; });
-            }
-            case CANCEL -> {
-                UUID requestId = callback.requestId();
-                if (callback.token() != null) {
-                    ConfirmationStore.ConsumeResult cancelled = confirmations.cancel(callback.token(), principal.provider(), principal.externalId());
-                    if (cancelled.status() != ConfirmationStore.ConsumeStatus.CONSUMED) {
-                        event.reply(confirmationFailure(cancelled.status(), Optional.empty())).setEphemeral(true).queue();
-                        return;
-                    }
-                    requestId = cancelled.confirmation().orElseThrow().requestId();
-                }
-                Optional<RequestView> request = requestId == null ? Optional.empty() : decisions.findRequest(requestId);
-                if (request.isPresent()) {
-                    String originalText = ApprovalMessageRenderer.render(request.get());
-                    Button[] buttons = cardButtons(request.get().id(), request.get().status());
-                    if (buttons.length > 0) {
-                        event.editMessage(originalText).setComponents(ActionRow.of(Arrays.asList(buttons))).queue();
-                    } else {
-                        event.editMessage(originalText).setComponents().queue();
-                    }
-                } else {
-                    event.editMessage(Messages.get("confirm.cancelled")).setComponents().queue();
-                }
-            }
-        }
+            result.card().ifPresent(request -> {
+                // The reply under a decided request holds its undo button, so the request itself needs none.
+                boolean followUp = event.getMessage().getMessageReference() != null;
+                Button[] actions = followUp ? actionButtons(request.id(), request.status()) : cardButtons(request.id(), request.status());
+                event.getHook().editOriginal(plain(render(request)))
+                        .setComponents(actions.length == 0 ? List.of() : List.of(ActionRow.of(Arrays.asList(actions)))).queue();
+            });
+            result.prompt().ifPresent(prompt -> event.getHook().editOriginal(plain(prompt.text())).setComponents(ActionRow.of(
+                    Button.danger(CallbackActionParser.formatConfirmToken(prompt.token(), prompt.requestId()), Messages.get("button.confirm")),
+                    Button.secondary(CallbackActionParser.formatCancelToken(prompt.token(), prompt.requestId()), Messages.get("button.cancel"))))
+                    .queue());
+            if (!result.note().isEmpty()) event.getHook().sendMessage(plain(result.note())).setEphemeral(true).queue();
+        });
+    }
+
+    /** Shows names such as _Steve_ as they are instead of in italics. Links are left alone. */
+    static String plain(String text) {
+        return text.contains("://") ? text : MarkdownSanitizer.escape(text);
     }
 
     private void registerSlashCommands(JDA jda) {
@@ -552,7 +507,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         }
         event.deferReply(true).queue();
         adminCommands.execute((AdminCommand) parsed.value().orElseThrow(), principalOf(event))
-                .thenAccept(result -> event.getHook().editOriginal(AdminResultRenderer.render(result)).queue())
+                .thenAccept(result -> event.getHook().editOriginal(plain(AdminResultRenderer.render(result))).queue())
                 .exceptionally(error -> { event.getHook().editOriginal(Messages.get("provider.decision_failed")).queue(); return null; });
     }
 
@@ -579,64 +534,6 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
                 failed -> { if (result.succeeded()) adminCommands.reloadAfterPairing(); });
     }
 
-    private static RequestAction requestAction(DecisionAction action, RequestStatus status) {
-        if (action == DecisionAction.UNDO) return status == RequestStatus.APPROVED ? RequestAction.UNDO : RequestAction.REOPEN;
-        return switch (action) {
-            case APPROVE -> RequestAction.APPROVE;
-            case DENY -> RequestAction.DENY;
-            case BLOCK -> RequestAction.BLOCK;
-            case UNDO -> throw new IllegalStateException();
-        };
-    }
-
-    private static DecisionAction toDecisionAction(RequestAction action) {
-        return switch (action) {
-            case APPROVE -> DecisionAction.APPROVE;
-            case DENY -> DecisionAction.DENY;
-            case BLOCK -> DecisionAction.BLOCK;
-            case REOPEN, UNDO -> DecisionAction.UNDO;
-        };
-    }
-
-    private CompletionStage<AdminCommandResultView> executeConfirmation(ConfirmationStore.Confirmation confirmation,
-                                                                          AdminPrincipal principal) {
-        if (adminCommands == null) {
-            return decisions.decide(confirmation.requestId(), toDecisionAction(confirmation.action()), principal, Optional.empty())
-                    .thenApply(result -> new AdminCommandResultView(result.message()));
-        }
-        AdminCommand.Kind kind = switch (confirmation.action()) {
-            case APPROVE -> AdminCommand.Kind.APPROVE;
-            case DENY -> AdminCommand.Kind.DENY;
-            case BLOCK -> AdminCommand.Kind.BLOCK;
-            case REOPEN -> AdminCommand.Kind.REOPEN;
-            case UNDO -> AdminCommand.Kind.UNDO;
-        };
-        AdminCommand command = AdminCommand.base(kind).withRequest(RequestReference.parse(confirmation.requestId().toString()), null);
-        return adminCommands.execute(command, principal)
-                .thenApply(result -> new AdminCommandResultView(AdminResultRenderer.render(result)));
-    }
-
-    private record AdminCommandResultView(String message) {}
-
-    private static String confirmationFailure(ConfirmationStore.ConsumeStatus status, Optional<RequestView> current) {
-        return switch (status) {
-            case EXPIRED -> Messages.get("confirm.expired");
-            case STALE, MISSING_REQUEST -> current.map(ApprovalMessageRenderer::render)
-                    .orElse(Messages.get("command.request_not_found"));
-            case WRONG_ACTOR, WRONG_PROVIDER, MISSING -> Messages.get("provider.not_authorized");
-            case CONSUMED -> Messages.get("confirm.expired");
-        };
-    }
-
-    private static String confirmMessage(RequestAction action, String player, String shortId) {
-        return switch (action) {
-            case APPROVE -> Messages.get("confirm.approve", player, shortId);
-            case DENY -> Messages.get("confirm.deny", player, shortId);
-            case BLOCK -> Messages.get("confirm.block", player, shortId);
-            case UNDO -> Messages.get("confirm.undo", player, shortId);
-            case REOPEN -> Messages.get("confirm.reopen", player, shortId);
-        };
-    }
 
     private static String followUpMessage(RequestView request) {
         String player = request.identity().exactUsername();
@@ -675,49 +572,9 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         };
     }
 
-    private boolean authorized(ButtonInteractionEvent event) {
-        if (!config.principals().isEmpty()) {
-            if (isDirectMessageMode()) {
-                return event.getGuild() == null && config.dmUserId().equals(event.getUser().getId())
-                        && config.principals().stream().anyMatch(principal -> principal.kind().equals("USER")
-                        && principal.id().equals(event.getUser().getId()));
-            }
-            if (event.getGuild() == null || !event.getGuild().getId().equals(config.guildId())) return false;
-            if (config.principals().stream().anyMatch(principal -> principal.kind().equals("USER")
-                    && principal.id().equals(event.getUser().getId()))) return true;
-            Member member = event.getMember();
-            return member != null && member.getRoles().stream().map(Role::getId)
-                    .anyMatch(roleId -> config.principals().stream().anyMatch(principal -> principal.kind().equals("ROLE")
-                            && principal.id().equals(roleId)));
-        }
-        if (isDirectMessageMode()) {
-            return event.getGuild() == null
-                    && config.allowedUserIds().contains(event.getUser().getId())
-                    && config.dmUserId().equals(event.getUser().getId());
-        }
-        if (event.getGuild() == null || !event.getGuild().getId().equals(config.guildId())) return false;
-        if (config.allowedUserIds().contains(event.getUser().getId())) return true;
-        Member member = event.getMember();
-        if (member == null) return false;
-        return member.getRoles().stream().map(Role::getId).anyMatch(config.allowedRoleIds()::contains);
-    }
-
     private boolean isDirectMessageMode() { return config.dmUserId() != null && !config.dmUserId().isBlank(); }
 
-    private AdminPrincipal principalOf(ButtonInteractionEvent event) {
-        if (!config.principals().isEmpty() && event.getMember() != null) {
-            Optional<String> role = event.getMember().getRoles().stream().map(Role::getId)
-                    .filter(roleId -> config.principals().stream().anyMatch(principal -> principal.kind().equals("ROLE")
-                            && principal.id().equals(roleId))).findFirst();
-            if (role.isPresent() && config.principals().stream().noneMatch(principal -> principal.kind().equals("USER")
-                    && principal.id().equals(event.getUser().getId()))) {
-                return new AdminPrincipal("discord", "role:" + role.get(), event.getUser().getEffectiveName());
-            }
-        }
-        return new AdminPrincipal("discord", event.getUser().getId(), event.getUser().getEffectiveName());
-    }
-
-    private boolean authorized(SlashCommandInteractionEvent event) {
+    private boolean authorized(Interaction event) {
         if (!config.principals().isEmpty()) {
             if (event.getGuild() == null) {
                 return isDirectMessageMode() && config.dmUserId().equals(event.getUser().getId())
@@ -741,17 +598,22 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         return member != null && member.getRoles().stream().map(Role::getId).anyMatch(config.allowedRoleIds()::contains);
     }
 
-    private AdminPrincipal principalOf(SlashCommandInteractionEvent event) {
-        if (!config.principals().isEmpty() && event.getMember() != null) {
-            Optional<String> role = event.getMember().getRoles().stream().map(Role::getId)
-                    .filter(roleId -> config.principals().stream().anyMatch(principal -> principal.kind().equals("ROLE")
-                            && principal.id().equals(roleId))).findFirst();
-            if (role.isPresent() && config.principals().stream().noneMatch(principal -> principal.kind().equals("USER")
-                    && principal.id().equals(event.getUser().getId()))) {
-                return new AdminPrincipal("discord", "role:" + role.get(), event.getUser().getEffectiveName());
-            }
-        }
-        return new AdminPrincipal("discord", event.getUser().getId(), event.getUser().getEffectiveName());
+    /** Someone with several roles, or a role and a personal entry, gets the strongest of them. */
+    private AdminPrincipal principalOf(Interaction event) {
+        List<String> roles = event.getMember() == null ? List.of()
+                : event.getMember().getRoles().stream().map(Role::getId).toList();
+        return strongest(config.principals(), event.getUser().getId(), roles, event.getUser().getEffectiveName());
+    }
+
+    static AdminPrincipal strongest(List<ModConfig.Principal> principals, String userId, List<String> roleIds, String name) {
+        String id = principals.stream()
+                .filter(principal -> principal.kind().equals("ROLE") ? roleIds.contains(principal.id()) : principal.id().equals(userId))
+                .max(Comparator.comparing((ModConfig.Principal principal) -> AdminCapability.valueOf(principal.access()))
+                        .thenComparing(principal -> principal.kind().equals("USER")))
+                .filter(principal -> principal.kind().equals("ROLE"))
+                .map(principal -> "role:" + principal.id())
+                .orElse(userId);
+        return new AdminPrincipal("discord", id, name);
     }
 
     private static String slashText(SlashCommandInteractionEvent event) {

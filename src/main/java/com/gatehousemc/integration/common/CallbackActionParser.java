@@ -39,8 +39,10 @@ public final class CallbackActionParser {
                     yield new ParsedCallback(CallbackKind.CONFIRM, action, UUID.fromString(parts[3]));
                 }
                 case "x" -> new ParsedCallback(CallbackKind.CANCEL, null, UUID.fromString(parts[2]));
-                case "k" -> new ParsedCallback(CallbackKind.CONFIRM, null, null, parts[2]);
-                case "z" -> new ParsedCallback(CallbackKind.CANCEL, null, null, parts[2]);
+                case "k" -> new ParsedCallback(CallbackKind.CONFIRM, null,
+                        parts.length == 4 ? UUID.fromString(parts[3]) : null, parts[2]);
+                case "z" -> new ParsedCallback(CallbackKind.CANCEL, null,
+                        parts.length == 4 ? UUID.fromString(parts[3]) : null, parts[2]);
                 default -> null;
             };
         } catch (IllegalArgumentException ignored) {
@@ -83,12 +85,12 @@ public final class CallbackActionParser {
         return "wr:x:" + requestId;
     }
 
-    public static String formatConfirmToken(String token) {
-        return "wr:k:" + token;
+    public static String formatConfirmToken(String token, UUID requestId) {
+        return "wr:k:" + token + ":" + requestId;
     }
 
-    public static String formatCancelToken(String token) {
-        return "wr:z:" + token;
+    public static String formatCancelToken(String token, UUID requestId) {
+        return "wr:z:" + token + ":" + requestId;
     }
 
     private static String code(DecisionAction action) {

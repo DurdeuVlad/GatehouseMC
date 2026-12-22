@@ -38,7 +38,7 @@ v<mod-version>
 Example:
 
 ```text
-v1.3.0
+v1.3.1
 ```
 
 The tag must point at a commit reachable from `main`, and the workflow verifies
