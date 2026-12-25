@@ -2,7 +2,7 @@
 
 This guide describes the repeatable release process for GatehouseMC across
 GitHub Releases, Modrinth, and CurseForge. The published `1.0.1` line is the
-historical Fabric compatibility release. The `1.3.1` line adds the canonical
+historical Fabric compatibility release. The `1.4.0` line adds the canonical
 administration workflow across the isolated Forge and NeoForge proof targets and is not production-publishable until the matrix
 gates are green.
 
@@ -133,15 +133,15 @@ push it:
 ```powershell
 git switch main
 git pull --ff-only origin main
-git tag v1.3.1
-git push origin v1.3.1
+git tag v1.4.0
+git push origin v1.4.0
 ```
 
-The GitHub page is `v1.3.1`. Each storefront version is still loader-qualified as
+The GitHub page is `v1.4.0`. Each storefront version is still loader-qualified as
 `<version>-<loader>-mc<minecraft-version>` so Fabric and NeoForge 1.21.1 do
 not collide in the same project.
 
 The release workflow must be inspected before tagging to confirm that it builds
-all ready targets and uploads the exact three artifacts. A tag push is the
+all ready targets and uploads the exact four artifacts. A tag push is the
 CI/CD trigger, but the GitHub Actions result, combined GitHub page, and
 storefront status still need to be checked before announcing availability.

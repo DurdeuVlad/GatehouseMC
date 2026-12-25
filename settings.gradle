@@ -21,4 +21,5 @@ if (providers.gradleProperty("enableForge").isPresent()) {
     include("core", "platform-forge")
 } else {
     include("core", "platform-neoforge")
+    if (!providers.gradleProperty("skipFabric").isPresent()) include("platform-fabric-1201")
 }

@@ -32,15 +32,43 @@ class MatrixContractTest(unittest.TestCase):
     def test_release_resolves_one_page_with_all_loader_assets(self):
         manifest = resolve_release.resolve(self.matrix, f"v{VERSION}", VERSION)
         self.assertEqual(manifest["tag"], f"v{VERSION}")
-        self.assertEqual([target["loader"] for target in manifest["targets"]], ["fabric", "forge", "neoforge"])
+        self.assertEqual([target["loader"] for target in manifest["targets"]], ["fabric", "fabric", "forge", "neoforge"])
         self.assertEqual(
             [target["artifact_name"] for target in manifest["targets"]],
             [
                 f"gatehousemc-fabric-mc1.21.1-{VERSION}.jar",
+                f"gatehousemc-fabric-mc1.20.1-{VERSION}.jar",
                 f"gatehousemc-forge-mc1.20.1-{VERSION}.jar",
                 f"gatehousemc-neoforge-mc1.21.1-{VERSION}.jar",
             ],
         )
+
+    def test_release_rejects_a_ready_target_nothing_would_publish(self):
+        matrix = copy.deepcopy(self.matrix)
+        extra = copy.deepcopy(next(t for t in matrix["targets"] if t["id"] == "fabric-1.21.1"))
+        extra["id"] = "fabric-1.20.4"
+        matrix["targets"].append(extra)
+        with self.assertRaises(ValueError):
+            resolve_release.resolve(matrix, f"v{VERSION}", VERSION)
+
+    def test_release_workflow_publishes_every_target_to_curseforge(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        curseforge = [step for step in workflow.split("      - name: ") if "curseforge-id:" in step]
+        self.assertEqual(len(curseforge), len(resolve_release.RELEASE_TARGETS))
+        for target_id in resolve_release.RELEASE_TARGETS:
+            key = target_id.replace("-", "_").replace(".", "_")
+            matching = [step for step in curseforge if f"outputs.{key}_artifact_name" in step]
+            self.assertEqual(len(matching), 1, target_id)
+            self.assertIn(f"loaders: {target_id.split('-')[0]}\n", matching[0])
+            self.assertIn(f"game-versions: ${{{{ steps.target.outputs.{key}_minecraft }}}}", matching[0])
+
+    def test_gradle_properties_match_every_released_target(self):
+        props = validate_branch_metadata.parse_properties(
+            (ROOT / "gradle.properties").read_text(encoding="utf-8")
+        )
+        for target_id in resolve_release.RELEASE_TARGETS:
+            target = next(t for t in self.matrix["targets"] if t["id"] == target_id)
+            validate_branch_metadata.validate(target, props)
 
     def test_release_rejects_loader_qualified_tag(self):
         with self.assertRaises(ValueError):

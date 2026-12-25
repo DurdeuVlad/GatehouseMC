@@ -1,6 +1,6 @@
 schema: 1
 project: GatehouseMC
-release_line: 1.3.x
+release_line: 1.4.x
 
 # This is the human-readable release-target summary. The machine-validated
 # source of truth is support-matrix.json. A row is not publishable merely
@@ -13,7 +13,7 @@ release_gates:
 
 targets:
   # These artifacts existed in the 1.0.1 Fabric release. They remain part of
-  # the compatibility inventory, but are not 1.3.1 source-build targets until
+  # the compatibility inventory, but are not 1.4.0 source-build targets until
   # their old per-version Gradle projects are restored and rerun.
   - id: fabric-1.14.4
     loader: fabric
@@ -82,11 +82,13 @@ targets:
     loader: fabric
     minecraft: 1.20.1
     java: 17
-    status: published-v1.0.1
-    build: false
-    artifact_validation: false
-    server_e2e: false
-    publish: false
+    source: platform-fabric-1201 on main
+    tag_pattern: v<mod-version>
+    status: ready-to-publish
+    build: true
+    artifact_validation: true
+    server_e2e: true
+    publish: true
   - id: fabric-1.20.4
     loader: fabric
     minecraft: 1.20.4

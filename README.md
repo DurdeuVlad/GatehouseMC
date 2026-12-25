@@ -23,6 +23,7 @@ Players install nothing. Minecraft's own `whitelist.json` stays in charge, so re
 | --- | --- | --- |
 | 1.21.1 | Fabric Loader 0.15.11 or newer, with Fabric API | 21 |
 | 1.21.1 | NeoForge 21.1.1 or newer | 21 |
+| 1.20.1 | Fabric Loader 0.14.21 or newer, with Fabric API | 17 |
 | 1.20.1 | Forge 47.1.3 or newer | 17 |
 
 1. Put the jar for your loader in the server's `mods/` folder. Download it from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/gatehousemc) or [GitHub](https://github.com/DurdeuVlad/GatehouseMC/releases/latest).
@@ -102,7 +103,7 @@ If the file has a mistake, the server still starts, the normal whitelist still w
 ## Build
 
 ```text
-./gradlew build                                        # Fabric and NeoForge 1.21.1
+./gradlew build                                        # Fabric 1.21.1 and 1.20.1, NeoForge 1.21.1
 gradle -PenableForge :platform-forge:build             # Forge 1.20.1, Gradle 8.8 and Java 17
 ```
 

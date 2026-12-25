@@ -48,8 +48,8 @@ Works with online mode, offline mode, and behind Velocity or Geyser with Floodga
 
 | Minecraft | Fabric | NeoForge | Forge | Gatehouse |
 | --- | --- | --- | --- | --- |
-| 1.21.1 | Yes | Yes | | 1.3.1 |
-| 1.20.1 | | | Yes | 1.3.1 |
+| 1.21.1 | Yes | Yes | | 1.4.0 |
+| 1.20.1 | Yes | | Yes | 1.4.0 |
 | 1.14.4 to 1.21.4 | Yes | | | 1.0.2 (older feature set) |
 
 Server-side only. License: MIT, free to include in any modpack or server pack.

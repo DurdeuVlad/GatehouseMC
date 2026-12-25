@@ -24,8 +24,8 @@ The special GriefLogger build of 1.2 is gone. The normal jar shares no package w
 ```bash
 python -m unittest discover -s tools/release -p 'test_*.py'
 python tools/release/validate_artifact.py \
-  --artifact platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.3.1.jar \
-  --loader neoforge --minecraft 1.21.1 --version 1.3.1
+  --artifact platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.4.0.jar \
+  --loader neoforge --minecraft 1.21.1 --version 1.4.0
 ```
 
 CI also boots the built jars on the oldest and a recent version of every loader and runs the whole workflow.

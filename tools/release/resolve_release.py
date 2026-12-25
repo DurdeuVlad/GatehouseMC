@@ -13,7 +13,7 @@ import validate_support_matrix
 
 VERSION = re.compile(r"^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$")
 TAG = re.compile(r"^v(?P<version>\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?)$")
-RELEASE_LOADERS = ("fabric", "forge", "neoforge")
+RELEASE_TARGETS = ("fabric-1.21.1", "fabric-1.20.1", "forge-1.20.1", "neoforge-1.21.1")
 
 
 def fail(message: str) -> None:
@@ -43,21 +43,18 @@ def resolve(data: dict, tag: str, mod_version: str) -> dict:
             for name in ("build", "artifact_validation", "server_e2e", "publishable")
         )
     ]
-    by_loader = {target["loader"]: target for target in targets}
-    missing = [loader for loader in RELEASE_LOADERS if loader not in by_loader]
+    by_id = {target["id"]: target for target in targets}
+    missing = [target_id for target_id in RELEASE_TARGETS if target_id not in by_id]
     if missing:
         raise ValueError(f"release has no ready target for: {', '.join(missing)}")
-    duplicates = [
-        loader
-        for loader in RELEASE_LOADERS
-        if sum(target["loader"] == loader for target in targets) != 1
-    ]
-    if duplicates:
-        raise ValueError(f"release must have exactly one ready target per loader: {', '.join(duplicates)}")
+    # The workflow publishes each target in its own step, so an unlisted one would be dropped silently.
+    unexpected = [target["id"] for target in targets if target["id"] not in RELEASE_TARGETS]
+    if unexpected:
+        raise ValueError(f"release workflow does not publish ready targets: {', '.join(unexpected)}")
 
     ordered_targets = []
-    for loader in RELEASE_LOADERS:
-        target = by_loader[loader]
+    for target_id in RELEASE_TARGETS:
+        target = by_id[target_id]
         ordered_targets.append(
             {
                 "id": target["id"],
@@ -67,7 +64,7 @@ def resolve(data: dict, tag: str, mod_version: str) -> dict:
                 "gradle": target["gradle"],
                 "artifact": target["build"]["artifact"],
                 "artifact_name": target["build"]["release_name"],
-                "dependencies": "fabric-api(required)" if loader == "fabric" else "",
+                "dependencies": "fabric-api(required)" if target["loader"] == "fabric" else "",
             }
         )
 
