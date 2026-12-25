@@ -65,11 +65,9 @@ if (!forgeLane) {
     processResources {
         inputs.property "version", project.version
 
-        filesMatching("gatehousemc/build.properties") {
-            expand "version": project.version
-        }
-        filesMatching("fabric.mod.json") {
-            expand "version": project.version, "minimum_loader_version": project.minimum_fabric_loader_version, "minecraft_version": project.minecraft_version
+        filesMatching(["gatehousemc/build.properties", "fabric.mod.json", "gatehousemc.mixins.json"]) {
+            expand "version": project.version, "java_version": "21",
+                    "minimum_loader_version": project.minimum_fabric_loader_version, "minecraft_version": project.minecraft_version
         }
     }
 }

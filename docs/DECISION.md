@@ -221,3 +221,13 @@ This document records the accepted foundational decisions for Whitelist Request 
 - **Decision:** The bot connects with only a token. An operator gets a code in the game that works once, for 10 minutes. Entering it in a chat stores that chat and makes the sender a manager. Telegram uses its `?start=` links for the same code.
 - **Rejected:** Binding to the first chat that writes to the bot, because anyone can find a public bot.
 - **Consequences:** Whoever has the code within 10 minutes becomes a manager, so only `gatehousemc.manage` can ask for one.
+
+---
+
+## ADR-023: Fabric 1.20.1 is a second build of the same source
+
+- **Status:** Accepted (1.4.0)
+- **Context:** Fabric 1.20.1 was last served by 1.0.2 from its own branch. Fixes had to be copied to that branch by hand, and were not. Every Minecraft class Gatehouse uses on Fabric has the same Yarn name in 1.20.1 and 1.21.1.
+- **Decision:** `platform-fabric-1201` compiles the root source tree against Minecraft 1.20.1 for Java 17. It has no source files of its own. Both Fabric jars leave in the same release, and CI plays the full workflow on a real server for each.
+- **Rejected:** A `support/fabric/1.20.1` branch, because it drifts; one jar for both versions, because the 1.21.1 jar is Java 21 and an untested Minecraft range would hide breakage.
+- **Consequences:** Shared Fabric code must compile on Java 17 and against both versions. If a class ever differs, the project gets its own copy of that one file.

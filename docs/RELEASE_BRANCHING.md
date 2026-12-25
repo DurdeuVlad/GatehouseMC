@@ -14,6 +14,9 @@ one validated asset for each ready loader target.
 | `support/forge/1.20.1` | Forge 1.20.1 maintenance branch. |
 | `support/neoforge/1.21.1` | NeoForge 1.21.1 maintenance branch. |
 
+Fabric 1.20.1 has no support branch: `main` builds it from the same source as
+Fabric 1.21.1, in the project `platform-fabric-1201` (ADR-023).
+
 Create a new `support/<loader>/<minecraft>` branch when a target is promoted
 from `planned` to `verified-local` in the machine-validated [support matrix](../.github/support-matrix.json), then mirror the target summary in `../.github/support-matrix.yml`.
 The branch is cut from the nearest compatible implementation baseline and owns
@@ -38,7 +41,7 @@ v<mod-version>
 Example:
 
 ```text
-v1.3.1
+v1.4.0
 ```
 
 The tag must point at a commit reachable from `main`, and the workflow verifies

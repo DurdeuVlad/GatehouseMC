@@ -36,7 +36,7 @@ Dependency direction always points inward.
 
 ## 1.1 Build boundaries
 
-`core/` compiles the loader-neutral application, domain, ports, persistence, and provider adapters from the shared source tree. The root project is the Fabric 1.21.1 distribution. `platform-neoforge/` consumes the core output through NeoForge ModDevGradle. `platform-forge/` consumes the same core through ForgeGradle 6.
+`core/` compiles the loader-neutral application, domain, ports, persistence, and provider adapters from the shared source tree. The root project is the Fabric 1.21.1 distribution. `platform-fabric-1201/` compiles the same source tree against Minecraft 1.20.1 for Java 17. `platform-neoforge/` consumes the core output through NeoForge ModDevGradle. `platform-forge/` consumes the same core through ForgeGradle 6.
 
 The Forge lane is deliberately isolated because ForgeGradle 6 rejects Gradle 9+. Run it with Gradle 8.8 and `-PenableForge`; the normal wrapper must never silently switch lanes. The platform jars embed the core classes and runtime dependencies, so a clean server must not need the Gradle or IDE classpath.
 
@@ -611,8 +611,8 @@ The interface must not expose JDA/Telegram types.
 
 ## Multi-version Minecraft support
 
-The current source-build targets are Fabric 1.21.1, Forge 1.20.1, and NeoForge
-1.21.1. Historical Fabric compatibility artifacts from 1.14.4 through 1.21.4
+The current source-build targets are Fabric 1.21.1, Fabric 1.20.1, Forge
+1.20.1, and NeoForge 1.21.1. Historical Fabric compatibility artifacts from 1.14.4 through 1.21.4
 remain documented in the support matrix, but a row is not a 1.2.1 release
 target until its own source build and dedicated-server proof are rerun.
 

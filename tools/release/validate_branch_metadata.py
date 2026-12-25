@@ -31,25 +31,21 @@ def parse_properties(text: str) -> dict[str, str]:
     return result
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--target-json", required=True)
-    parser.add_argument("--git-ref")
-    parser.add_argument("--properties", type=Path)
-    args = parser.parse_args()
-    if bool(args.git_ref) == bool(args.properties):
-        fail("provide exactly one of --git-ref or --properties")
-    target = json.loads(args.target_json)
-    text = properties_from_ref(args.git_ref) if args.git_ref else args.properties.read_text(encoding="utf-8")
-    props = parse_properties(text)
+def validate(target: dict, props: dict[str, str]) -> None:
     required = {"mod_version": target["mod_version"]}
     loader = target["loader"]
     if loader == "fabric":
+        # Main builds 1.21.1 in the root project and 1.20.1 in platform-fabric-1201.
+        minecraft_key, yarn_key, api_key = (
+            ("fabric_1201_mc_version", "fabric_1201_yarn_mappings", "fabric_1201_api_version")
+            if target["minecraft"] == "1.20.1"
+            else ("minecraft_version", "yarn_mappings", "fabric_version")
+        )
         required.update({
-            "minecraft_version": target["minecraft"],
-            "yarn_mappings": target["dependencies"]["yarn"],
+            minecraft_key: target["minecraft"],
+            yarn_key: target["dependencies"]["yarn"],
             "loader_version": target["dependencies"]["fabric_loader"],
-            "fabric_version": target["dependencies"]["fabric_api"],
+            api_key: target["dependencies"]["fabric_api"],
             "loom_version": target["dependencies"]["loom"],
         })
     elif loader == "forge":
@@ -68,6 +64,20 @@ def main() -> None:
         actual = props.get(key)
         if actual != expected:
             fail(f"{target['id']}: {key}={actual!r}, expected {expected!r}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target-json", required=True)
+    parser.add_argument("--git-ref")
+    parser.add_argument("--properties", type=Path)
+    args = parser.parse_args()
+    if bool(args.git_ref) == bool(args.properties):
+        fail("provide exactly one of --git-ref or --properties")
+    target = json.loads(args.target_json)
+    text = properties_from_ref(args.git_ref) if args.git_ref else args.properties.read_text(encoding="utf-8")
+    props = parse_properties(text)
+    validate(target, props)
     print(f"validated branch metadata: {target['id']}")
 
 

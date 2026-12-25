@@ -1,0 +1,74 @@
+// Fabric 1.20.1. The mod code is the same as the root Fabric 1.21.1 project; only the Minecraft
+// version, the mappings and the Java level differ, so this project has no sources of its own.
+apply plugin: "java"
+apply plugin: "fabric-loom"
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = "gatehousemc-fabric-mc${fabric_1201_mc_version}"
+}
+
+repositories {
+    maven { url = "https://libraries.minecraft.net/" }
+    mavenCentral()
+}
+
+sourceSets {
+    main {
+        java.srcDirs = ["../src/main/java"]
+        resources.srcDirs = ["../src/main/resources"]
+    }
+}
+
+loom {
+    mods {
+        "gatehousemc" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${fabric_1201_mc_version}"
+    mappings "net.fabricmc:yarn:${fabric_1201_yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_1201_api_version}"
+
+    modImplementation "me.lucko:fabric-permissions-api:${fabric_permissions_version}"
+    include "me.lucko:fabric-permissions-api:${fabric_permissions_version}"
+
+    // Compile against these; the published jar carries them through private-libraries.gradle.
+    implementation "org.xerial:sqlite-jdbc:${sqlite_version}"
+    implementation "net.dv8tion:JDA:${jda_version}"
+    implementation "org.slf4j:slf4j-api:${slf4j_version}"
+}
+
+processResources {
+    def values = [version: project.version, java_version: "17",
+                  minimum_loader_version: project.minimum_fabric_1201_loader_version,
+                  minecraft_version: project.fabric_1201_mc_version]
+    inputs.properties(values)
+    filesMatching(["gatehousemc/build.properties", "fabric.mod.json", "gatehousemc.mixins.json"]) {
+        expand values
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = "UTF-8"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+jar {
+    from("../LICENSE") {
+        rename { name -> "${name}_${rootProject.archives_base_name}" }
+    }
+}
+
+apply from: "../gradle/private-libraries.gradle"

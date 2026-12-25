@@ -89,6 +89,7 @@ Current 1.1.x maintenance branches:
 | `main` | integration | 21 | all active targets | Active trunk |
 | `release/1.1.x` | release coordination | — | all active targets | Release line |
 | `support/fabric/1.21.1` | 1.21.1 | 21 | Fabric | Verified locally |
+| `main`, project `platform-fabric-1201` | 1.20.1 | 17 | Fabric | Verified in CI |
 | `support/forge/1.20.1` | 1.20.1 | 17 | Forge | Verified locally |
 | `support/neoforge/1.21.1` | 1.21.1 | 21 | NeoForge | Verified locally |
 
