@@ -90,6 +90,8 @@ Current 1.1.x maintenance branches:
 | `release/1.1.x` | release coordination | — | all active targets | Release line |
 | `support/fabric/1.21.1` | 1.21.1 | 21 | Fabric | Verified locally |
 | `main`, project `platform-fabric-1201` | 1.20.1 | 17 | Fabric | Verified in CI |
+| `main`, projects `platform-fabric-2612`, `platform-neoforge-2612` | 26.1.2 | 25 | Fabric, NeoForge | Verified in CI |
+| `main`, projects `platform-fabric-263`, `platform-neoforge-263` | 26.3 | 25 | Fabric, NeoForge | Verified in CI |
 | `support/forge/1.20.1` | 1.20.1 | 17 | Forge | Verified locally |
 | `support/neoforge/1.21.1` | 1.21.1 | 21 | NeoForge | Verified locally |
 
@@ -149,13 +151,13 @@ Supporting Minecraft 1.12.2 requires either:
 
 When a new Minecraft version becomes a target:
 
-1. Create `support/<loader>/<minecraft>` (e.g. `support/fabric/1.22.1`) from
-   the nearest compatible support branch.
-2. Update `gradle.properties` with the new `minecraft_version`, `yarn_mappings`, and `fabric_version`.
-3. Verify the Mixin target (`PlayerManager#checkCanJoin`) exists in the new mapping set.
-4. Run `./gradlew clean test build` and boot a real dedicated server.
+1. Add a project that compiles the shared source against it, as
+   `platform-fabric-263` does (ADR-024).
+2. Pin its Minecraft, loader and API versions in `gradle.properties`.
+3. Verify that the Mixin target (`PlayerList#canPlayerLogin`) exists there.
+4. Run `./gradlew clean build --max-workers=2` and boot a real dedicated server.
 5. Record verified version pins in `docs/RESEARCH.md`.
-6. Add the branch and release metadata to `.github/support-matrix.json`, then
+6. Add the target and release metadata to `.github/support-matrix.json`, then
    mirror the human-readable summary in `.github/support-matrix.yml`.
 7. Verify the canonical GitHub release tag format `v<mod-version>` and retain
    loader-qualified artifact names for each target.

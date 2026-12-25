@@ -1,0 +1,17 @@
+// Compiles a shared source tree together with this project's own files. A file the project has under
+// the same path replaces the shared one, so only what differs between Minecraft versions is copied.
+// Expects ext.sharedSources and ext.ownSources, both relative to the project.
+def ownRoot = file(ownSources)
+def sharedRoot = file(sharedSources)
+
+sourceSets {
+    main {
+        java {
+            srcDirs = [sharedRoot, ownRoot]
+            exclude { element ->
+                !element.directory && element.file.toPath().startsWith(sharedRoot.toPath())
+                        && new File(ownRoot, element.path).exists()
+            }
+        }
+    }
+}

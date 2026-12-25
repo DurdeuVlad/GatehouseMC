@@ -13,14 +13,16 @@ artifact="$4"
 minecraft_version="$5"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 e2e_dir="$repo_root/tools/e2e"
-fabric_loader_version="${FABRIC_LOADER_VERSION:-0.19.5}"
+fabric_loader_version="${FABRIC_LOADER_VERSION:-0.20.1}"
 forge_version="${FORGE_VERSION:-47.4.23}"
-neoforge_version="${NEOFORGE_VERSION:-21.1.201}"
 case "$minecraft_version" in
-  1.21.1) default_fabric_api=0.116.17+1.21.1 ;;
-  1.20.1) default_fabric_api=0.92.13+1.20.1 ;;
-  *) default_fabric_api='' ;;
+  26.3) default_fabric_api=0.170.0+26.3; default_neoforge=26.3.0.119 ;;
+  26.1.2) default_fabric_api=0.155.5+26.1.2; default_neoforge=26.1.2.130 ;;
+  1.21.1) default_fabric_api=0.116.17+1.21.1; default_neoforge=21.1.201 ;;
+  1.20.1) default_fabric_api=0.92.13+1.20.1; default_neoforge='' ;;
+  *) default_fabric_api=''; default_neoforge='' ;;
 esac
+neoforge_version="${NEOFORGE_VERSION:-$default_neoforge}"
 fabric_api_version="${FABRIC_API_VERSION:-$default_fabric_api}"
 fabric_api_jar="${FABRIC_API_JAR:-}"
 rcon_port="${E2E_RCON_PORT:-}"

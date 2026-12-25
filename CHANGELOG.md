@@ -2,6 +2,27 @@
 
 All notable changes to **GatehouseMC** will be documented in this file.
 
+## 1.5.0: Minecraft 26.1.2 and 26.3
+
+- Gatehouse now runs on Minecraft 26.1.2 and 26.3, on Fabric and on NeoForge, with everything the older versions have: approve in game, on Discord or on Telegram, and LuckPerms support. There is one file per Minecraft version, so pick the one that matches your server.
+- Minecraft 26.1.2 and 26.3 need Java 25. Fabric needs Fabric API and Fabric Loader 0.18.4 or newer (26.1.2) or 0.19.3 or newer (26.3). NeoForge needs 26.1.2.71 or newer, or 26.3.0.76 or newer.
+- On Fabric for these versions, Minecraft itself asks staff to confirm with "Run Command" after they click Approve, Deny or Block in chat. That screen is part of Minecraft and protects against bad links. Typing `/gatehouse approve <player>` skips it.
+- These Minecraft versions pause a server that has been empty for a minute. Requests and approvals keep working while it is paused.
+- Coming from an older Minecraft version? Keep `config/gatehousemc` when you update the server. Requests, blocks and settings stay.
+- Nothing changes for servers on 1.20.1 and 1.21.1.
+
+### Downloads
+
+- [Fabric 26.3](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-fabric-mc26.3-1.5.0.jar)
+- [NeoForge 26.3](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-neoforge-mc26.3-1.5.0.jar)
+- [Fabric 26.1.2](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-fabric-mc26.1.2-1.5.0.jar)
+- [NeoForge 26.1.2](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-neoforge-mc26.1.2-1.5.0.jar)
+- [Fabric 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-fabric-mc1.21.1-1.5.0.jar)
+- [NeoForge 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-neoforge-mc1.21.1-1.5.0.jar)
+- [Fabric 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-fabric-mc1.20.1-1.5.0.jar)
+- [Forge 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/gatehousemc-forge-mc1.20.1-1.5.0.jar)
+- [SHA-256 checksums](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.5.0/checksums.txt)
+
 ## 1.4.0: Fabric 1.20.1
 
 - Gatehouse now runs on Fabric for Minecraft 1.20.1, with everything the other versions have: approve in game, on Discord or on Telegram, and LuckPerms support. The last Fabric file for 1.20.1 was the much older 1.0.2, which did not start on Java 17, the version most 1.20.1 servers use.

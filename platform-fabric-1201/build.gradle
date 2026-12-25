@@ -1,5 +1,5 @@
 // Fabric 1.20.1. The mod code is the same as the root Fabric 1.21.1 project; only the Minecraft
-// version, the mappings and the Java level differ, so this project has no sources of its own.
+// version and the Java level differ, so this project has no sources of its own.
 apply plugin: "java"
 apply plugin: "fabric-loom"
 
@@ -32,7 +32,7 @@ loom {
 
 dependencies {
     minecraft "com.mojang:minecraft:${fabric_1201_mc_version}"
-    mappings "net.fabricmc:yarn:${fabric_1201_yarn_mappings}:v2"
+    mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_1201_api_version}"
 

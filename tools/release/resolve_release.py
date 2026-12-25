@@ -13,7 +13,16 @@ import validate_support_matrix
 
 VERSION = re.compile(r"^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$")
 TAG = re.compile(r"^v(?P<version>\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?)$")
-RELEASE_TARGETS = ("fabric-1.21.1", "fabric-1.20.1", "forge-1.20.1", "neoforge-1.21.1")
+RELEASE_TARGETS = (
+    "fabric-26.3",
+    "neoforge-26.3",
+    "fabric-26.1.2",
+    "neoforge-26.1.2",
+    "fabric-1.21.1",
+    "neoforge-1.21.1",
+    "fabric-1.20.1",
+    "forge-1.20.1",
+)
 
 
 def fail(message: str) -> None:

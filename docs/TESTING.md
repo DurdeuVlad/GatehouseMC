@@ -6,32 +6,34 @@ This project uses the HeapHammer-style rule:
 
 Unit tests are necessary but cannot prove Fabric loader behavior, Mixins, offline-mode protocol login, packaged dependencies, or vanilla whitelist persistence.
 
-The machine-validated release manifest is [`.github/support-matrix.json`](../.github/support-matrix.json); the YAML file is its human-readable target summary. For 1.4.0 the source-build targets are Fabric 1.21.1, Fabric 1.20.1, Forge 1.20.1, and NeoForge 1.21.1. A historical 1.0.1 download is compatibility evidence, not 1.4.0 release proof.
+The machine-validated release manifest is [`.github/support-matrix.json`](../.github/support-matrix.json); the YAML file is its human-readable target summary. For 1.5.0 the source-build targets are Fabric and NeoForge on 26.3, 26.1.2 and 1.21.1, and Fabric and Forge on 1.20.1. A historical 1.0.1 download is compatibility evidence, not 1.5.0 release proof.
 
 ## 0. Loader build and artifact gates
 
-Run the modern lanes with Java 21 and the repository wrapper:
+Run the modern lanes with Java 25 and the repository wrapper. Two NeoForge set-ups at once can run out of memory, hence the worker limit:
 
 ```bash
-./gradlew clean test build :platform-neoforge:build
+./gradlew clean build --max-workers=2
 python tools/release/validate_artifact.py \
-  --artifact build/libs/gatehousemc-1.4.0.jar \
-  --loader fabric --minecraft 1.21.1 --version 1.4.0
+  --artifact build/libs/gatehousemc-1.5.0.jar \
+  --loader fabric --minecraft 1.21.1 --version 1.5.0
 python tools/release/validate_artifact.py \
-  --artifact platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.4.0.jar \
-  --loader fabric --minecraft 1.20.1 --version 1.4.0
+  --artifact platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.5.0.jar \
+  --loader fabric --minecraft 1.20.1 --version 1.5.0
 python tools/release/validate_artifact.py \
-  --artifact platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.4.0.jar \
-  --loader neoforge --minecraft 1.21.1 --version 1.4.0
+  --artifact platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.5.0.jar \
+  --loader neoforge --minecraft 1.21.1 --version 1.5.0
 ```
+
+Validate `platform-fabric-2612`, `platform-fabric-263`, `platform-neoforge-2612` and `platform-neoforge-263` the same way.
 
 Run the Forge lane with Java 17 and Gradle 8.8:
 
 ```bash
 gradle -PenableForge :platform-forge:build
 python tools/release/validate_artifact.py \
-  --artifact platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.4.0-all.jar \
-  --loader forge --minecraft 1.20.1 --version 1.4.0
+  --artifact platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.5.0-all.jar \
+  --loader forge --minecraft 1.20.1 --version 1.5.0
 ```
 
 The validator checks the exact loader metadata, Minecraft dependency, entrypoint, icon, core classes, and nested SQLite runtime. It is intentionally fail-closed: no loader/version pair is publishable until its build, artifact validation, and clean dedicated-server E2E columns are all green.
@@ -122,7 +124,7 @@ GameTest is **not sufficient** for the pre-join whitelist admission acceptance t
 This is the release gate for login/whitelist behavior.
 
 Boot an actual clean dedicated server using the final built mod artifact. The
-1.4.0 proof targets are Fabric 1.21.1, Fabric 1.20.1, Forge 1.20.1, and NeoForge 1.21.1; the
+1.5.0 proof targets are the eight jars listed above; the
 same rejection assertion is run against each loader with its required Java
 runtime.
 
@@ -140,7 +142,9 @@ Selected reference implementation:
 
 https://github.com/PrismarineJS/node-minecraft-protocol
 
-It explicitly supports Minecraft 1.21.1 and offline client auth.
+It supports Minecraft 1.20.1, 1.21.1 and 26.1 with offline client auth. It does not know
+26.1.2 and 26.3 yet, so `tools/e2e/src/smoke.mjs` maps them onto 26.1. Real clients of both
+versions were checked by hand for 1.5.0.
 
 The repeatable smoke wrapper provisions the loader, starts the server, waits
 for `Done (...)!`, runs the strict offline-client assertion, and cleans up the
@@ -149,13 +153,16 @@ server process:
 ```bash
 npm --prefix tools/e2e ci
 bash tools/e2e/run-clean-server-smoke.sh fabric .e2e-fabric 25565 \
-  build/libs/gatehousemc-1.4.0.jar 1.21.1
+  build/libs/gatehousemc-1.5.0.jar 1.21.1
 bash tools/e2e/run-clean-server-smoke.sh fabric .e2e-fabric-1201 25568 \
-  platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.4.0.jar 1.20.1
+  platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.5.0.jar 1.20.1
 bash tools/e2e/run-clean-server-smoke.sh forge .e2e-forge 25566 \
-  platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.4.0-all.jar 1.20.1
+  platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.5.0-all.jar 1.20.1
 bash tools/e2e/run-clean-server-smoke.sh neoforge .e2e-neoforge 25567 \
-  platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.4.0.jar 1.21.1
+  platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.5.0.jar 1.21.1
+# Java 25
+bash tools/e2e/run-clean-server-smoke.sh fabric .e2e-fabric-263 25569 \
+  platform-fabric-263/build/libs/gatehousemc-fabric-mc26.3-1.5.0.jar 26.3
 ```
 
 ---
@@ -453,7 +460,7 @@ Driver: `E2E_DRIVER=shutdown-gate` in
 Evidence is written to `build/e2e/artifacts/<loader>/shutdown-gate.json`
 (`elapsedSeconds`, `timeoutSeconds`, `passed`).
 
-Currently scoped to NeoForge 1.21.1 only: it is the loader named in the
+Currently scoped to NeoForge (1.21.1, 26.1.2 and 26.3): it is the loader named in the
 production incident this gate was added for
 (`gatehousemc-neoforge-mc1.21.1-*.jar` bundles JDA and is the artifact
 armed with a real key in that report). Extend to Fabric/Forge if either
@@ -591,7 +598,7 @@ A high-confidence pipeline should run:
 4. build production jar
 5. optional Fabric GameTests
 6. provision clean dedicated servers for each source-build loader target
-7. run the core E2E scenario matrix on Fabric 1.21.1, Fabric 1.20.1, Forge 1.20.1, and NeoForge 1.21.1
+7. run the core E2E scenario matrix on every released target
 8. archive server logs + E2E report
 9. verify no unexpected ERROR/FATAL patterns
 10. publish checksum/artifact for release staging

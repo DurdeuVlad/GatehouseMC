@@ -22,26 +22,34 @@ class MatrixContractTest(unittest.TestCase):
 
     def test_inventory_has_expected_targets(self):
         self.assertEqual(self.matrix["tag_pattern"], "v<mod-version>")
-        self.assertEqual(len(self.matrix["targets"]), 27)
-        self.assertEqual(sum(target["loader"] == "fabric" for target in self.matrix["targets"]), 12)
+        self.assertEqual(len(self.matrix["targets"]), 31)
+        self.assertEqual(sum(target["loader"] == "fabric" for target in self.matrix["targets"]), 14)
         self.assertEqual(sum(target["loader"] == "forge" for target in self.matrix["targets"]), 8)
-        self.assertEqual(sum(target["loader"] == "neoforge" for target in self.matrix["targets"]), 7)
+        self.assertEqual(sum(target["loader"] == "neoforge" for target in self.matrix["targets"]), 9)
         for target in self.matrix["targets"]:
             validate_support_matrix.validate_target(target, self.matrix["release_version"])
 
     def test_release_resolves_one_page_with_all_loader_assets(self):
         manifest = resolve_release.resolve(self.matrix, f"v{VERSION}", VERSION)
         self.assertEqual(manifest["tag"], f"v{VERSION}")
-        self.assertEqual([target["loader"] for target in manifest["targets"]], ["fabric", "fabric", "forge", "neoforge"])
         self.assertEqual(
             [target["artifact_name"] for target in manifest["targets"]],
             [
+                f"gatehousemc-fabric-mc26.3-{VERSION}.jar",
+                f"gatehousemc-neoforge-mc26.3-{VERSION}.jar",
+                f"gatehousemc-fabric-mc26.1.2-{VERSION}.jar",
+                f"gatehousemc-neoforge-mc26.1.2-{VERSION}.jar",
                 f"gatehousemc-fabric-mc1.21.1-{VERSION}.jar",
+                f"gatehousemc-neoforge-mc1.21.1-{VERSION}.jar",
                 f"gatehousemc-fabric-mc1.20.1-{VERSION}.jar",
                 f"gatehousemc-forge-mc1.20.1-{VERSION}.jar",
-                f"gatehousemc-neoforge-mc1.21.1-{VERSION}.jar",
             ],
         )
+
+    def test_release_workflow_smokes_every_java_version_it_releases(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        for target in resolve_release.resolve(self.matrix, f"v{VERSION}", VERSION)["targets"]:
+            self.assertIn(f'select(.java == "{target["java"]}")', workflow, target["id"])
 
     def test_release_rejects_a_ready_target_nothing_would_publish(self):
         matrix = copy.deepcopy(self.matrix)
@@ -92,14 +100,14 @@ class MatrixContractTest(unittest.TestCase):
         self.assertEqual(props["mod_version"], target["mod_version"])
 
     def test_publish_gate_cannot_bypass_required_gates(self):
-        target = copy.deepcopy(self.matrix["targets"][10])
+        target = copy.deepcopy(next(t for t in self.matrix["targets"] if t["id"] == "fabric-1.21.1"))
         target["gates"]["publishable"] = True
         target["gates"]["server_e2e"] = False
         with self.assertRaises(SystemExit):
             validate_support_matrix.validate_target(target, self.matrix["release_version"])
 
     def test_ready_target_cannot_use_dynamic_dependency_pin(self):
-        target = copy.deepcopy(self.matrix["targets"][10])
+        target = copy.deepcopy(next(t for t in self.matrix["targets"] if t["id"] == "fabric-1.21.1"))
         target["dependencies"]["loom"] = "1.17-SNAPSHOT"
         with self.assertRaises(SystemExit):
             validate_support_matrix.validate_target(target, self.matrix["release_version"])

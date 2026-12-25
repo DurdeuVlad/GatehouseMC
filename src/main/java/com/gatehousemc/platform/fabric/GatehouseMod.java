@@ -6,18 +6,18 @@ import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.libs.PrivateLibraries;
 import com.gatehousemc.platform.fabric.command.GatehouseCommands;
-import com.mojang.authlib.GameProfile;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.CompletableFuture;
@@ -53,7 +53,7 @@ public final class GatehouseMod implements ModInitializer {
                 STOPPING.set(false);
                 runtime = null;
             }
-            if (!server.getPlayerManager().isWhitelistEnabled()) {
+            if (!server.getPlayerList().isUsingWhitelist()) {
                 LOGGER.warn("The whitelist is off, so everyone can join and Gatehouse has nothing to do. "
                         + "Turn it on with: /whitelist on");
             }
@@ -115,17 +115,17 @@ public final class GatehouseMod implements ModInitializer {
         }
     }
 
-    public static Text handleWhitelistDenial(GameProfile profile) {
+    public static Component handleWhitelistDenial(UUID uuid, String username) {
         FabricRuntime current = runtime;
-        if (current == null) return Text.literal(Messages.get("reject.not_whitelisted"));
+        if (current == null) return Component.literal(Messages.get("reject.not_whitelisted"));
         try {
-            if (!PlayerIdentity.isValidUsername(profile.getName())) {
-                return Text.literal(Messages.get("reject.not_whitelisted"));
+            if (!PlayerIdentity.isValidUsername(username)) {
+                return Component.literal(Messages.get("reject.not_whitelisted"));
             }
-            return current.onWhitelistDenied(new FabricRuntime.GameProfileIdentity(profile.getId(), profile.getName()));
+            return current.onWhitelistDenied(new FabricRuntime.GameProfileIdentity(uuid, username));
         } catch (Exception error) {
-            LOGGER.warn("Whitelist denial handling failed for profile {}", profile, error);
-            return Text.literal(Messages.get("reject.unavailable"));
+            LOGGER.warn("Whitelist denial handling failed for {} ({})", username, uuid, error);
+            return Component.literal(Messages.get("reject.unavailable"));
         }
     }
 

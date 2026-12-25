@@ -115,7 +115,7 @@ The initial implementation targets the same modern Minecraft baseline used by He
 | Minecraft | **1.21.1** |
 | Loader | Fabric |
 | Java | **21** |
-| Mappings | Yarn for 1.21.1 (pin exact build in Gradle) |
+| Mappings | Mojang's official names (ADR-024) |
 | Fabric Loader/API | bootstrap from the compatible pins documented in `docs/RESEARCH.md` |
 
 `online-mode=false` and `white-list=true` are the required production test configuration.

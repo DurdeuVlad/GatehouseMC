@@ -48,9 +48,13 @@ Works with online mode, offline mode, and behind Velocity or Geyser with Floodga
 
 | Minecraft | Fabric | NeoForge | Forge | Gatehouse |
 | --- | --- | --- | --- | --- |
-| 1.21.1 | Yes | Yes | | 1.4.0 |
-| 1.20.1 | Yes | | Yes | 1.4.0 |
+| 26.3 | Yes | Yes | | 1.5.0 |
+| 26.1.2 | Yes | Yes | | 1.5.0 |
+| 1.21.1 | Yes | Yes | | 1.5.0 |
+| 1.20.1 | Yes | | Yes | 1.5.0 |
 | 1.14.4 to 1.21.4 | Yes | | | 1.0.2 (older feature set) |
+
+Minecraft 26.1.2 and 26.3 need Java 25. On Fabric, those two versions show Minecraft's own "Run Command" screen after staff click a button in chat.
 
 Server-side only. License: MIT, free to include in any modpack or server pack.
 

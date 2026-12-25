@@ -7,7 +7,6 @@ import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.libs.PrivateLibraries;
-import com.mojang.authlib.GameProfile;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.NeoForge;
@@ -16,11 +15,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
@@ -43,7 +42,7 @@ public final class GatehouseNeoForgeMod {
 
     public GatehouseNeoForgeMod() {
         // Nothing to do in singleplayer, so a client that ships this mod is left alone.
-        if (!FMLEnvironment.dist.isDedicatedServer()) return;
+        if (!NeoForgeSide.isDedicatedServer()) return;
         PrivateLibraries.useDirectory(FMLPaths.GAMEDIR.get().resolve("libraries").resolve(MOD_ID));
         NeoForge.EVENT_BUS.addListener(this::onPlayerJoined);
         NeoForge.EVENT_BUS.addListener(NeoForgeStaff::registerPermissions);
@@ -106,16 +105,16 @@ public final class GatehouseNeoForgeMod {
         GatehouseNeoForgeCommands.register(event.getDispatcher(), () -> runtime);
     }
 
-    public static Component handleWhitelistDenial(GameProfile profile) {
+    public static Component handleWhitelistDenial(UUID uuid, String username) {
         NeoForgeRuntime current = runtime;
         if (current == null) return Component.translatable("multiplayer.disconnect.not_whitelisted");
         try {
-            if (!PlayerIdentity.isValidUsername(profile.getName())) {
+            if (!PlayerIdentity.isValidUsername(username)) {
                 return Component.translatable("multiplayer.disconnect.not_whitelisted");
             }
-            return current.onWhitelistDenied(new NeoForgeRuntime.GameProfileIdentity(profile.getId(), profile.getName()));
+            return current.onWhitelistDenied(new NeoForgeRuntime.GameProfileIdentity(uuid, username));
         } catch (Exception error) {
-            LOGGER.warn("Whitelist denial handling failed for profile {}", profile, error);
+            LOGGER.warn("Whitelist denial handling failed for {} ({})", username, uuid, error);
             return Component.translatable("multiplayer.disconnect.not_whitelisted");
         }
     }

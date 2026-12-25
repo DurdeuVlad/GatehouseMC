@@ -231,3 +231,16 @@ This document records the accepted foundational decisions for Whitelist Request 
 - **Decision:** `platform-fabric-1201` compiles the root source tree against Minecraft 1.20.1 for Java 17. It has no source files of its own. Both Fabric jars leave in the same release, and CI plays the full workflow on a real server for each.
 - **Rejected:** A `support/fabric/1.20.1` branch, because it drifts; one jar for both versions, because the 1.21.1 jar is Java 21 and an untested Minecraft range would hide breakage.
 - **Consequences:** Shared Fabric code must compile on Java 17 and against both versions. If a class ever differs, the project gets its own copy of that one file.
+
+## ADR-024: Mojang names everywhere, and Minecraft 26.x as shared source plus a few overrides
+
+- **Status:** Accepted (1.5.0)
+- **Context:** Minecraft 26.1 and later ship without obfuscation, and Yarn has no build for them. The login check, the whitelist types, chat click events and operator levels also changed there. The calls Gatehouse makes are the same on 26.1.2 and 26.3.
+- **Decision:**
+  - The Fabric source uses Mojang's official names on every version. Fabric and NeoForge code now share class names.
+  - `platform-fabric-2612`, `platform-fabric-263`, `platform-neoforge-2612` and `platform-neoforge-263` compile the shared source. A file in `platform-fabric-26` or `platform-neoforge-26` replaces the shared file with the same path (`gradle/shared-sources.gradle`).
+  - Each Minecraft version gets its own jar, and all jars leave in one release (ADR-019).
+  - The Fabric 26.x jars bundle `fabric-permissions-api` 0.7.0, not a newer one. 0.7.1 changed the callback that permission mods implement, and Fabric loads the newest bundled copy for every mod, so a newer copy breaks all permission checks of LuckPerms 5.5.85.
+  - The chat buttons keep running commands directly. On Fabric 26.x the Minecraft client asks the player to confirm. Gatehouse does not work around it, because the screen protects staff from commands hidden in chat.
+- **Rejected:** One branch per Minecraft version, because fixes had to be copied by hand and were not (ADR-023); one jar for 26.1.2 and 26.3, because the store and the server owner both look for an exact version, and a wide range hides breakage.
+- **Consequences:** Building needs Java 25 and Gradle 9.9 or newer; the older targets still compile for Java 21 and 17. Two NeoForge set-ups at once can run out of memory, so builds use `--max-workers=2`. A change to a shared file that has an override must be made in both.
