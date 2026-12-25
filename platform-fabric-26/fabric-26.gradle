@@ -1,0 +1,73 @@
+// Fabric for Minecraft 26.x, applied by one project per Minecraft version. Minecraft is no longer
+// obfuscated there, so nothing is remapped. The mod code is the root Fabric source plus the few
+// files in this folder that need newer Minecraft calls. Expects ext.target.
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = "gatehousemc-fabric-mc${target.minecraft}"
+}
+
+repositories {
+    maven { url = "https://libraries.minecraft.net/" }
+    mavenCentral()
+}
+
+ext.sharedSources = "../src/main/java"
+ext.ownSources = "../platform-fabric-26/src/main/java"
+apply from: "../gradle/shared-sources.gradle"
+
+sourceSets {
+    main {
+        resources.srcDirs = ["../src/main/resources"]
+    }
+}
+
+loom {
+    mods {
+        "gatehousemc" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${target.minecraft}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
+
+    implementation "me.lucko:fabric-permissions-api:${fabric_26_permissions_version}"
+    include "me.lucko:fabric-permissions-api:${fabric_26_permissions_version}"
+
+    // Compile against these; the published jar carries them through private-libraries.gradle.
+    implementation "org.xerial:sqlite-jdbc:${sqlite_version}"
+    implementation "net.dv8tion:JDA:${jda_version}"
+}
+
+processResources {
+    def values = [version: project.version, java_version: "25",
+                  minimum_loader_version: target.minimumLoader,
+                  minecraft_version: target.minecraft]
+    inputs.properties(values)
+    filesMatching(["gatehousemc/build.properties", "fabric.mod.json", "gatehousemc.mixins.json"]) {
+        expand values
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = "UTF-8"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+    from("../LICENSE") {
+        rename { name -> "${name}_${rootProject.archives_base_name}" }
+    }
+}
+
+apply from: "../gradle/private-libraries.gradle"

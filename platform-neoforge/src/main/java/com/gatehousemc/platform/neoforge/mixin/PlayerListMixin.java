@@ -20,6 +20,6 @@ public abstract class PlayerListMixin {
         Component result = callback.getReturnValue();
         if (result == null || !(result.getContents() instanceof TranslatableContents translatable)) return;
         if (!"multiplayer.disconnect.not_whitelisted".equals(translatable.getKey())) return;
-        callback.setReturnValue(GatehouseNeoForgeMod.handleWhitelistDenial(profile));
+        callback.setReturnValue(GatehouseNeoForgeMod.handleWhitelistDenial(profile.getId(), profile.getName()));
     }
 }

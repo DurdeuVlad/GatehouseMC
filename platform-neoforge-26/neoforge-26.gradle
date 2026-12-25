@@ -1,0 +1,64 @@
+// NeoForge for Minecraft 26.x, applied by one project per Minecraft version. The mod code is
+// platform-neoforge plus the few files in this folder that need newer Minecraft or NeoForge calls.
+// Expects ext.target.
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = "gatehousemc-neoforge-mc${target.minecraft}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+ext.sharedSources = "../platform-neoforge/src/main/java"
+ext.ownSources = "../platform-neoforge-26/src/main/java"
+apply from: "../gradle/shared-sources.gradle"
+
+sourceSets {
+    main {
+        resources.srcDirs = ["../platform-neoforge/src/main/resources"]
+    }
+}
+
+neoForge {
+    enable {
+        version = target.neoForge
+        // Nothing here needs Minecraft's sources. Decompiling several versions at once exhausts memory.
+        disableRecompilation = true
+    }
+    mods {
+        gatehousemc {
+            sourceSet(sourceSets.main)
+            sourceSet(project(":core").sourceSets.main)
+        }
+    }
+}
+
+dependencies {
+    // Minecraft brings Gson and SLF4J; the published jar carries the rest through private-libraries.gradle.
+    implementation(project(":core")) {
+        transitive = false
+    }
+}
+
+processResources {
+    def values = [version: project.version, java_version: "25",
+                  minimum_neo_version: target.minimumNeoForge,
+                  minecraft_version_range: target.minecraftRange]
+    inputs.properties(values)
+    filesMatching(["META-INF/neoforge.mods.toml", "gatehousemc.neoforge.mixins.json"]) {
+        expand values
+    }
+}
+
+jar {
+    from project(":core").sourceSets.main.output
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+apply from: "../gradle/private-libraries.gradle"
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = "UTF-8"
+}

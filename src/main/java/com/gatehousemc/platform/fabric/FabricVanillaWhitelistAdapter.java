@@ -4,7 +4,7 @@ import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.port.VanillaWhitelistPort;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.WhitelistEntry;
+import net.minecraft.server.players.UserWhiteListEntry;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -18,9 +18,9 @@ public final class FabricVanillaWhitelistAdapter implements VanillaWhitelistPort
     @Override
     public CompletableFuture<Boolean> isWhitelisted(PlayerIdentity identity) {
         return onServerThread(() -> {
-            boolean allowed = server.getPlayerManager().getWhitelist().isAllowed(profile(identity));
-            if (!allowed && server.isOnlineMode()) {
-                allowed = server.getPlayerManager().getWhitelist().isAllowed(new GameProfile(identity.uuid(), identity.exactUsername()));
+            boolean allowed = server.getPlayerList().getWhiteList().isWhiteListed(profile(identity));
+            if (!allowed && server.usesAuthentication()) {
+                allowed = server.getPlayerList().getWhiteList().isWhiteListed(new GameProfile(identity.uuid(), identity.exactUsername()));
             }
             return allowed;
         });
@@ -29,7 +29,7 @@ public final class FabricVanillaWhitelistAdapter implements VanillaWhitelistPort
     @Override
     public CompletableFuture<Void> addExactProfile(PlayerIdentity identity) {
         return onServerThread(() -> {
-            server.getPlayerManager().getWhitelist().add(new WhitelistEntry(profile(identity)));
+            server.getPlayerList().getWhiteList().add(new UserWhiteListEntry(profile(identity)));
             return null;
         });
     }
@@ -37,9 +37,9 @@ public final class FabricVanillaWhitelistAdapter implements VanillaWhitelistPort
     @Override
     public CompletableFuture<Void> removeExactProfile(PlayerIdentity identity) {
         return onServerThread(() -> {
-            server.getPlayerManager().getWhitelist().remove(profile(identity));
-            if (server.isOnlineMode()) {
-                server.getPlayerManager().getWhitelist().remove(new GameProfile(identity.uuid(), identity.exactUsername()));
+            server.getPlayerList().getWhiteList().remove(profile(identity));
+            if (server.usesAuthentication()) {
+                server.getPlayerList().getWhiteList().remove(new GameProfile(identity.uuid(), identity.exactUsername()));
             }
             return null;
         });
@@ -47,8 +47,8 @@ public final class FabricVanillaWhitelistAdapter implements VanillaWhitelistPort
 
     private GameProfile profile(PlayerIdentity identity) {
         // Only requests recorded by Gatehouse 1.2 on an online-mode server lack the real UUID.
-        if (identity.origin() == PlayerIdentity.Origin.OFFLINE && server.isOnlineMode() && server.getUserCache() != null) {
-            java.util.Optional<GameProfile> cached = server.getUserCache().findByName(identity.exactUsername());
+        if (identity.origin() == PlayerIdentity.Origin.OFFLINE && server.usesAuthentication() && server.getProfileCache() != null) {
+            java.util.Optional<GameProfile> cached = server.getProfileCache().get(identity.exactUsername());
             if (cached.isPresent()) {
                 return cached.get();
             }

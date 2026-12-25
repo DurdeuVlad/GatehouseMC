@@ -59,13 +59,12 @@ dependencies {
 }
 
 processResources {
-    inputs.properties(version: project.version, minimum_neo_version: project.minimum_neoforge_version,
-            minecraft_version: project.neoforge_mc_version,
-            minecraft_version_range: project.neoforge_minecraft_version_range)
-    filesMatching("META-INF/neoforge.mods.toml") {
-        expand version: project.version, minimum_neo_version: project.minimum_neoforge_version,
-                minecraft_version: project.neoforge_mc_version,
-                minecraft_version_range: project.neoforge_minecraft_version_range
+    def values = [version: project.version, java_version: "21",
+                  minimum_neo_version: project.minimum_neoforge_version,
+                  minecraft_version_range: project.neoforge_minecraft_version_range]
+    inputs.properties(values)
+    filesMatching(["META-INF/neoforge.mods.toml", "gatehousemc.neoforge.mixins.json"]) {
+        expand values
     }
 }
 

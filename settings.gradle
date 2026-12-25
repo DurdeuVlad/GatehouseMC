@@ -13,13 +13,15 @@ pluginManagement {
 rootProject.name = "gatehousemc"
 
 // ForgeGradle 6 is intentionally isolated behind Gradle 8.8. The root
-// wrapper is Gradle 9.5 for Fabric and modern NeoForge, and ForgeGradle
+// wrapper is Gradle 9.9 for Fabric and modern NeoForge, and ForgeGradle
 // rejects Gradle 9+ during configuration rather than producing a trustworthy
 // build. CI enables this lane explicitly with -PenableForge and configures
 // only the Forge project, avoiding incompatible Loom/NeoForge plugins.
 if (providers.gradleProperty("enableForge").isPresent()) {
     include("core", "platform-forge")
 } else {
-    include("core", "platform-neoforge")
-    if (!providers.gradleProperty("skipFabric").isPresent()) include("platform-fabric-1201")
+    include("core", "platform-neoforge", "platform-neoforge-2612", "platform-neoforge-263")
+    if (!providers.gradleProperty("skipFabric").isPresent()) {
+        include("platform-fabric-1201", "platform-fabric-2612", "platform-fabric-263")
+    }
 }

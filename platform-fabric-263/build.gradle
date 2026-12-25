@@ -1,0 +1,6 @@
+apply plugin: "java"
+apply plugin: "net.fabricmc.fabric-loom"
+
+ext.target = [minecraft: fabric_263_mc_version, fabricApi: fabric_263_api_version,
+              minimumLoader: minimum_fabric_263_loader_version]
+apply from: "../platform-fabric-26/fabric-26.gradle"
