@@ -143,6 +143,7 @@ jobs:
           if-no-files-found: warn
 
   # Fabric 1.20.1 servers still run 1.0.2, so the update to the current version must keep their requests.
+  # Java 21, because 1.0.2 refuses to start on Java 17.
   upgrade:
     name: Fabric 1.20.1 upgrade from 1.0.2
     runs-on: ubuntu-latest
@@ -152,7 +153,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

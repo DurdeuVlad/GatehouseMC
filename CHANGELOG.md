@@ -4,7 +4,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
 
 ## 1.4.0: Fabric 1.20.1
 
-- Gatehouse now runs on Fabric for Minecraft 1.20.1, with everything the other versions have: approve in game, on Discord or on Telegram, and LuckPerms support. The last Fabric file for 1.20.1 was the much older 1.0.2.
+- Gatehouse now runs on Fabric for Minecraft 1.20.1, with everything the other versions have: approve in game, on Discord or on Telegram, and LuckPerms support. The last Fabric file for 1.20.1 was the much older 1.0.2, which did not start on Java 17, the version most 1.20.1 servers use.
 - Needs Fabric Loader 0.14.21 or newer, Fabric API and Java 17. If you come from 1.0.2, replace the jar; your requests are kept.
 - The files for Fabric 1.21.1, Forge 1.20.1 and NeoForge 1.21.1 work the same as 1.3.1.
 
