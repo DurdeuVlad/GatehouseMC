@@ -1,4 +1,4 @@
-![Gatehouse](https://media.forgecdn.net/attachments/2448/6/banner-png.png)
+![Gatehouse](https://media.forgecdn.net/attachments/2492/97/gatehouse-banner-1-5-png.png)
 
 **Whitelist requests that run themselves.** An unknown player tries to join, the whitelist turns them away, and Gatehouse quietly files a request. Your staff approve it in game, from the console, or with one button in Discord or Telegram. The player reconnects and plays. Players install nothing.
 
