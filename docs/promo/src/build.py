@@ -72,6 +72,6 @@ cards=[
 O2='/tmp/promo/gatehouse/gallery/'
 import shutil; shutil.rmtree(O2,ignore_errors=True)
 J=[(*c,O2+f'gallery-{k}.png') for k,c in cards]
-B2=dict(BRAND,tagline='Whitelist requests that run themselves. Approve in game, on Discord or on Telegram.',chips=['Fabric · Forge · NeoForge','MC 1.20.1 and 1.21.1','Server-side'])
+B2=dict(BRAND,tagline='Whitelist requests that run themselves. Approve in game, on Discord or on Telegram.',chips=['Fabric · Forge · NeoForge','MC 1.20.1, 1.21.1, 26.1.2 and 26.3'])
 J.append((*header_banner(B2,TOWER),O2+'banner.png'))
 render_all(J)
