@@ -41,7 +41,7 @@ The mod exists to make whitelisting on a **raw `online-mode=false` modded Minecr
 
 ### Tier 0 product invariants
 
-1. **Minecraft target**: Minecraft Java Edition **1.21.1**, Fabric, Java 21.
+1. **Minecraft targets**: the eight loader and version pairs marked ready in `.github/support-matrix.json`. Fabric 1.21.1 is the root project.
 2. **Primary deployment**: dedicated server with `online-mode=false` and `white-list=true`.
 3. **Server-side only**: ordinary players do not need this mod on the client.
 4. **Automatic request creation**: a player attempting to connect and being rejected by the vanilla whitelist creates or updates a whitelist request automatically.
@@ -135,9 +135,9 @@ Minecraft internals change frequently. Never trust an API name because it existe
 
 Before writing a Mixin or Minecraft adapter:
 
-1. Resolve the project with the pinned Minecraft 1.21.1 mappings.
+1. Resolve the project for every pinned Minecraft version. All of them use Mojang's names (ADR-024).
 2. Inspect/decompile the actual target method from the Loom workspace.
-3. Cross-check the relevant Yarn/mappings source listed in `docs/RESEARCH.md`.
+3. Cross-check the sources listed in `docs/RESEARCH.md`; it quotes Yarn names from before 1.5.0.
 4. Use a narrow target and `require = 1` (or equivalent fail-fast configuration) for critical injectors.
 5. Boot a dedicated server and confirm the Mixin applies.
 

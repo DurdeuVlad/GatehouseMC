@@ -22,7 +22,7 @@ For Minecraft/API questions, use [`docs/RESEARCH.md`](docs/RESEARCH.md) before d
 
 ## 2. Development prerequisites
 
-- Java 21 JDK (Temurin/OpenJDK recommended)
+- Java 25 JDK (Temurin/OpenJDK recommended); Forge 1.20.1 needs Java 17
 - Git 2.30+
 - Node.js for E2E protocol tests (version pinned by the implementation repository)
 - npm or the package manager chosen for `tools/e2e/`

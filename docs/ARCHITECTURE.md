@@ -2,7 +2,7 @@
 
 This document defines the implementation blueprint for the loader-neutral GatehouseMC runtime and its Fabric, Forge, and NeoForge adapters. Product semantics live in `../WHITELIST_REQUEST_SPEC.md`; accepted rationale lives in `DECISION.md`.
 
-The 1.2.1 implementation proof targets are Fabric 1.21.1 (Java 21), Forge 1.20.1 (Java 17), and NeoForge 1.21.1 (Java 21). The exact release state is validated in [`.github/support-matrix.json`](../.github/support-matrix.json) and summarized in `.github/support-matrix.yml`; historical 1.0.1 artifacts are not treated as freshly verified 1.2.1 builds.
+The 1.5.0 proof targets are Fabric and NeoForge on 26.3, 26.1.2 (Java 25) and 1.21.1 (Java 21), and Fabric and Forge on 1.20.1 (Java 17). The exact release state is validated in [`.github/support-matrix.json`](../.github/support-matrix.json) and summarized in `.github/support-matrix.yml`; historical 1.0.1 artifacts are not treated as freshly verified 1.2.1 builds.
 
 ---
 
@@ -36,7 +36,7 @@ Dependency direction always points inward.
 
 ## 1.1 Build boundaries
 
-`core/` compiles the loader-neutral application, domain, ports, persistence, and provider adapters from the shared source tree. The root project is the Fabric 1.21.1 distribution. `platform-fabric-1201/` compiles the same source tree against Minecraft 1.20.1 for Java 17. `platform-neoforge/` consumes the core output through NeoForge ModDevGradle. `platform-forge/` consumes the same core through ForgeGradle 6.
+`core/` compiles the loader-neutral application, domain, ports, persistence, and provider adapters from the shared source tree. The root project is the Fabric 1.21.1 distribution. `platform-fabric-1201/` compiles the same source tree against Minecraft 1.20.1 for Java 17. `platform-neoforge/` consumes the core output through NeoForge ModDevGradle. `platform-fabric-2612/`, `platform-fabric-263/`, `platform-neoforge-2612/` and `platform-neoforge-263/` compile the same sources for Minecraft 26.1.2 and 26.3 on Java 25; the few files that differ there live in `platform-fabric-26/` and `platform-neoforge-26/` and replace the shared file with the same path (ADR-024). `platform-forge/` consumes the same core through ForgeGradle 6.
 
 The Forge lane is deliberately isolated because ForgeGradle 6 rejects Gradle 9+. Run it with Gradle 8.8 and `-PenableForge`; the normal wrapper must never silently switch lanes. The platform jars embed the core classes and runtime dependencies, so a clean server must not need the Gradle or IDE classpath.
 
@@ -198,38 +198,39 @@ Authorization happens in the adapter; core receives an already-authenticated pri
 
 ### 4.1 Minecraft 1.21.1 reference
 
-Yarn 1.21.1 exposes:
+With Mojang's names, which every platform uses since 1.5.0 (ADR-024):
 
 ```text
-net.minecraft.server.PlayerManager
-  @Nullable Text checkCanJoin(SocketAddress address, GameProfile profile)
+net.minecraft.server.players.PlayerList
+  @Nullable Component canPlayerLogin(SocketAddress address, GameProfile profile)   // 1.20.1, 1.21.1
+  @Nullable Component canPlayerLogin(SocketAddress address, NameAndId profile)     // 26.1.2, 26.3
 ```
 
-with intermediary method `method_14586`.
+Yarn, which `RESEARCH.md` still quotes, called them `PlayerManager` and `checkCanJoin`. The intermediary name is `method_14586`.
 
 It also exposes:
 
 ```text
-boolean isWhitelisted(GameProfile profile)
-Whitelist getWhitelist()
+boolean isWhiteListed(GameProfile profile)   // NameAndId on 26.x
+UserWhiteList getWhiteList()
 ```
 
 See `RESEARCH.md` for source URLs.
 
 ### 4.2 Preferred Mixin approach
 
-Use a **read-mostly return hook** into `PlayerManager#checkCanJoin` rather than replacing the whitelist call.
+Use a **read-mostly return hook** into `PlayerList#canPlayerLogin` rather than replacing the whitelist call.
 
 Preferred shape:
 
 ```java
-@Inject(method = "checkCanJoin", at = @At("RETURN"), cancellable = true, require = 1)
-private void wlreq$afterCheckCanJoin(
+@Inject(method = "canPlayerLogin", at = @At("RETURN"), cancellable = true, require = 1)
+private void wlreq$afterCanPlayerLogin(
     SocketAddress address,
     GameProfile profile,
-    CallbackInfoReturnable<Text> cir
+    CallbackInfoReturnable<Component> cir
 ) {
-    Text result = cir.getReturnValue();
+    Component result = cir.getReturnValue();
     if (!isVanillaWhitelistDenial(result)) {
         return;
     }
@@ -248,7 +249,7 @@ multiplayer.disconnect.not_whitelisted
 
 not compare rendered English text.
 
-Use the 1.21.1 `Text` content API after verifying the exact class names in the Loom workspace. The implementation must be tested against the actual vanilla return value.
+Use the `Component` content API after verifying the exact class names in the Loom workspace. The implementation must be tested against the actual vanilla return value.
 
 ### Why return hook
 
@@ -611,9 +612,9 @@ The interface must not expose JDA/Telegram types.
 
 ## Multi-version Minecraft support
 
-The current source-build targets are Fabric 1.21.1, Fabric 1.20.1, Forge
-1.20.1, and NeoForge 1.21.1. Historical Fabric compatibility artifacts from 1.14.4 through 1.21.4
-remain documented in the support matrix, but a row is not a 1.2.1 release
+The current source-build targets are Fabric and NeoForge on 26.3, 26.1.2 and
+1.21.1, and Fabric and Forge on 1.20.1. Historical Fabric compatibility artifacts from 1.14.4 through 1.21.4
+remain documented in the support matrix, but a row is not a release
 target until its own source build and dedicated-server proof are rerun.
 
 ### Version-coupled components
@@ -641,33 +642,30 @@ verified by `ArchitectureTest`.
    create a version-specific Mixin.
 3. **Verify the translatable key**: check that
    `multiplayer.disconnect.not_whitelisted` still exists in the new version's
-   language files. If it has changed, update `PlayerManagerMixin`.
-4. **Verify the component API**: `Text.literal`/`Component.literal` and command
+   language files. If it has changed, update `PlayerListMixin`.
+4. **Verify the component API**: `Component.literal`, click events and command
    source methods must be checked against the target mappings.
 5. **Run the loader build and artifact validator** with the target Java/Gradle
    lane.
 6. **Run the full test suite and dedicated-server E2E acceptance matrix** on
    the new loader/version.
 
-Do not mark `publish: true` until all three gates are green. The old
-`Text.literal` check remains relevant only to Fabric; Forge and NeoForge use
-their mapped `Component` APIs.
+Do not mark `publish: true` until all three gates are green.
 
 ### Per-version source directories (when needed)
 
-If a Mixin or adapter must differ between versions, create per-version source
-directories:
+If a Mixin or adapter must differ between versions, put a file with the same
+package and name in the overriding source directory of that target.
+`gradle/shared-sources.gradle` then leaves the shared file out of that build:
 
 ```text
-src/main/java/          — common code (domain, application, ports, non-MC adapters)
-src/1.21.1/java/        — 1.21.1-specific Mixin and platform adapter
-src/1.21.4/java/        — 1.21.4-specific Mixin and platform adapter
+src/main/java/                    shared code and the Fabric platform
+platform-neoforge/src/main/java/  the NeoForge platform
+platform-fabric-26/src/main/java/     Fabric files that differ on Minecraft 26.x
+platform-neoforge-26/src/main/java/   NeoForge files that differ on Minecraft 26.x
 ```
 
-Configure `build.gradle` with a source set per version and a multi-jar build
-when a target needs version-specific source. The current release uses
-version-specific branches for historical targets rather than pretending the
-1.21.1 working tree compiles unchanged everywhere.
+A change to a shared file that has an override must be made in both.
 
 ### Router
 
@@ -852,15 +850,19 @@ Never log provider tokens. Avoid logging full callback payloads if they may incl
 
 ## 17. Build/dependency packaging
 
-Current 1.2.1 build lanes:
+Current build lanes (`gradle.properties` holds every pin):
 
 ```text
 minecraft_version=1.21.1
-java_version=21 (Fabric/NeoForge); 17 (Forge 1.20.1)
-loader_version=0.19.5
+java_version=25 (26.x), 21 (1.21.1), 17 (1.20.1); Gradle itself runs on 25
+loader_version=0.20.1
 fabric_api_version=0.116.17+1.21.1
-loom_version=1.17.20
+fabric_2612_api_version=0.155.5+26.1.2
+fabric_263_api_version=0.170.0+26.3
+loom_version=1.20.2
 neoforge_version=21.1.201
+neoforge_2612_version=26.1.2.130
+neoforge_263_version=26.3.0.119
 forge_version=47.4.23
 ```
 

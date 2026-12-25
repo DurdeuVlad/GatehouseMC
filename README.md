@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://www.curseforge.com/minecraft/mc-mods/gatehousemc"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?logo=curseforge&logoColor=white" alt="Download on CurseForge"></a>
   <a href="https://github.com/DurdeuVlad/GatehouseMC/releases/latest"><img src="https://img.shields.io/github/v/release/DurdeuVlad/GatehouseMC?color=brightgreen&label=Release" alt="Latest GitHub release"></a>
-  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-brightgreen.svg" alt="Minecraft 1.20.1 and 1.21.1">
+  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%2026.1.2%20%7C%2026.3-brightgreen.svg" alt="Minecraft 1.20.1, 1.21.1, 26.1.2 and 26.3">
   <img src="https://img.shields.io/badge/Loaders-Fabric%20%7C%20Forge%20%7C%20NeoForge-blue.svg" alt="Fabric, Forge, and NeoForge">
   <img src="https://img.shields.io/badge/Side-Server--Only-orange.svg" alt="Server-side only">
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License">
@@ -21,12 +21,16 @@ Players install nothing. Minecraft's own `whitelist.json` stays in charge, so re
 
 | Minecraft | Loader | Java |
 | --- | --- | --- |
+| 26.3 | Fabric Loader 0.19.3 or newer, with Fabric API | 25 |
+| 26.3 | NeoForge 26.3.0.76 or newer | 25 |
+| 26.1.2 | Fabric Loader 0.18.4 or newer, with Fabric API | 25 |
+| 26.1.2 | NeoForge 26.1.2.71 or newer | 25 |
 | 1.21.1 | Fabric Loader 0.15.11 or newer, with Fabric API | 21 |
 | 1.21.1 | NeoForge 21.1.1 or newer | 21 |
 | 1.20.1 | Fabric Loader 0.14.21 or newer, with Fabric API | 17 |
 | 1.20.1 | Forge 47.1.3 or newer | 17 |
 
-1. Put the jar for your loader in the server's `mods/` folder. Download it from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/gatehousemc) or [GitHub](https://github.com/DurdeuVlad/GatehouseMC/releases/latest).
+1. Put the jar for your loader and Minecraft version in the server's `mods/` folder. Download it from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/gatehousemc) or [GitHub](https://github.com/DurdeuVlad/GatehouseMC/releases/latest).
 2. Set `white-list=true` in `server.properties`.
 3. Start the server.
 
@@ -96,6 +100,7 @@ If the file has a mistake, the server still starts, the normal whitelist still w
 ## Good to know
 
 - With `online-mode=false`, Minecraft does not check who owns a name. Approving `Alice` lets in anyone who joins as `Alice`.
+- On Fabric for Minecraft 26.1.2 and 26.3, Minecraft asks staff to press "Run Command" after they click a button in chat. Typing the command skips that screen.
 - Gatehouse stores names, UUIDs, attempts and decisions in `config/gatehousemc/requests.sqlite`. It never stores IP addresses.
 - Discord and Telegram code loads only when you turn it on.
 - Minecraft itself can freeze when many refused players connect at the same instant, with or without Gatehouse. If bots hammer your server, limit new connections at your firewall or proxy.
@@ -103,7 +108,7 @@ If the file has a mistake, the server still starts, the normal whitelist still w
 ## Build
 
 ```text
-./gradlew build                                        # Fabric 1.21.1 and 1.20.1, NeoForge 1.21.1
+./gradlew build --max-workers=2                        # Every Fabric and NeoForge jar, Java 25
 gradle -PenableForge :platform-forge:build             # Forge 1.20.1, Gradle 8.8 and Java 17
 ```
 
