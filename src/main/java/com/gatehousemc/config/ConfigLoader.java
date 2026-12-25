@@ -77,7 +77,7 @@ public final class ConfigLoader {
         if (configuredDbPath.isEmpty()) throw new IllegalArgumentException("database.path must not be blank");
         Path dbPath;
         try {
-            dbPath = databasePath(configuredDbPath, configDir);
+            dbPath = databasePath(configuredDbPath, configDir, Path.of(""));
         } catch (InvalidPathException error) {
             throw new IllegalArgumentException("database.path is not a valid path", error);
         }
@@ -121,22 +121,35 @@ public final class ConfigLoader {
     }
 
     /**
-     * Relative paths start at the config folder. Gatehouse 1.2 wrote the absolute path of the machine
-     * it first ran on, which breaks as soon as the server moves or a pack ships its config. When that
-     * folder does not exist here, the database next to config.json is the one that is meant.
+     * Relative paths start at the config folder. Gatehouse 1.2 and older read them from the server
+     * folder and wrote the whole path into the config: absolute on Forge and NeoForge, and
+     * "./config/gatehousemc/requests.sqlite" on Fabric. Those databases must still be found.
      */
-    private static Path databasePath(String configured, Path configDir) {
+    static Path databasePath(String configured, Path configDir, Path serverDir) {
+        Path standard = configDir.resolve("requests.sqlite");
         String portable = configured.replace('\\', '/');
-        boolean absolute = portable.startsWith("/") || portable.matches("[A-Za-z]:/.*");
-        if (portable.endsWith("/gatehousemc/requests.sqlite") && absolute) {
+        if (portable.startsWith("/") || portable.matches("[A-Za-z]:/.*")) {
+            // Written on another machine, before the server moved or the pack shipped its config.
             Path parent = Path.of(configured).getParent();
-            if (parent == null || !Files.isDirectory(parent)) {
-                LOGGER.warn("database.path {} does not exist on this machine; using {}", configured,
-                        configDir.resolve("requests.sqlite"));
-                return configDir.resolve("requests.sqlite");
+            if (portable.endsWith("/gatehousemc/requests.sqlite") && (parent == null || !Files.isDirectory(parent))) {
+                LOGGER.warn("database.path {} does not exist on this machine; using {}", configured, standard);
+                return standard;
             }
+            return Path.of(configured);
         }
-        return configDir.resolve(configured);
+        Path inConfigDir = configDir.resolve(portable).normalize();
+        if (portable.equals("requests.sqlite")) return inConfigDir;
+        Path inServerDir = serverDir.resolve(portable).normalize();
+        if (Files.isRegularFile(inConfigDir)) {
+            // 1.3.0 and 1.3.1 opened a new database here after an update. It holds the latest decisions.
+            if (Files.isRegularFile(inServerDir)) {
+                LOGGER.warn("Two request databases found. Using {}. To go back to the older {}, stop the server and "
+                        + "set database.path to its full path", inConfigDir, inServerDir.toAbsolutePath());
+            }
+            return inConfigDir;
+        }
+        if (Files.isRegularFile(inServerDir)) return inServerDir;
+        return portable.matches("(\\./)?config/gatehousemc/requests\\.sqlite") ? standard : inConfigDir;
     }
 
     private static ModConfig.Minecraft parseMinecraft(JsonObject minecraft, int legacyDecision,
