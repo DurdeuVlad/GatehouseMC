@@ -1,4 +1,8 @@
+import { createRequire } from 'node:module'
+
 import mc from 'minecraft-protocol'
+
+const require = createRequire(import.meta.url)
 
 const host = process.env.MC_HOST ?? '127.0.0.1'
 const port = Number(process.env.MC_PORT ?? '25565')
@@ -11,7 +15,31 @@ if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) {
   process.exit(2)
 }
 
-const client = mc.createClient({ host, port, username, version, auth: 'offline' })
+// Versions minecraft-protocol does not list yet, described by the listed version they are closest to.
+// `inserted` holds the ids of packets that are new to the client, which push every later id up by one.
+// Take both from the server jar: version.json, and packets.json from "net.minecraft.data.Main --reports".
+const unlisted = {
+  '26.1.2': { like: '26.1', protocol: 775, inserted: {} },
+  '26.3': { like: '26.1', protocol: 777, inserted: { configuration: [10], play: [37, 83, 123] } }
+}
+
+function insertPacketIds(definition, ids) {
+  const mapper = definition.toClient.types.packet[1][0].type[1]
+  for (const id of ids) {
+    mapper.mappings = Object.fromEntries(Object.entries(mapper.mappings).map(([key, name]) => {
+      const shifted = Number(key) >= id ? Number(key) + 1 : Number(key)
+      return [`0x${shifted.toString(16).padStart(2, '0')}`, name]
+    }))
+  }
+}
+
+for (const [state, ids] of Object.entries(unlisted[version]?.inserted ?? {})) {
+  insertPacketIds(require('minecraft-data')(unlisted[version].like).protocol[state], ids)
+}
+
+const options = { host, port, username, version: unlisted[version]?.like ?? version, auth: 'offline' }
+const client = mc.createClient(options)
+if (unlisted[version]) options.protocolVersion = unlisted[version].protocol
 let finished = false
 
 const finish = (result) => {
