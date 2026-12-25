@@ -459,6 +459,12 @@ production incident this gate was added for
 armed with a real key in that report). Extend to Fabric/Forge if either
 loader's own shutdown-hook wiring is ever suspected.
 
+### E2E-12: Update from an older release
+
+`tools/e2e/run-upgrade-check.sh` files a request with an older jar, swaps in
+the new one, joins again, and checks that `requests.sqlite` holds that one
+request with two attempts. CI runs it for Fabric 1.20.1 from 1.0.2.
+
 ---
 
 ## 7. Provider/router component scenarios
