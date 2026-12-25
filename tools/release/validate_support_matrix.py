@@ -68,7 +68,7 @@ def validate_target(target: dict, release_version: str) -> None:
             if not isinstance(value, str) or DYNAMIC_PIN.search(value):
                 fail(f"{target['id']}: dependency pin {key} is not exact: {value!r}")
         if loader == "fabric":
-            for key in ("fabric_loader", "fabric_api", "yarn", "loom"):
+            for key in ("fabric_loader", "fabric_api", "mappings", "loom"):
                 require(target["dependencies"].get(key), f"{target['id']}.dependencies.{key}")
             require(target["e2e"].get("fabric_api"), f"{target['id']}.e2e.fabric_api")
         elif loader == "forge":
@@ -91,8 +91,8 @@ def validate_data(data: dict) -> None:
     targets = data.get("targets")
     if not isinstance(targets, list):
         fail("targets must be a list")
-    if len(targets) != 27:
-        fail(f"expected 27 targets, found {len(targets)}")
+    if len(targets) != 31:
+        fail(f"expected 31 targets, found {len(targets)}")
     ids: set[str] = set()
     pairs: set[tuple[str, str]] = set()
     for target in targets:

@@ -1,6 +1,6 @@
 schema: 1
 project: GatehouseMC
-release_line: 1.4.x
+release_line: 1.5.x
 
 # This is the human-readable release-target summary. The machine-validated
 # source of truth is support-matrix.json. A row is not publishable merely
@@ -13,7 +13,7 @@ release_gates:
 
 targets:
   # These artifacts existed in the 1.0.1 Fabric release. They remain part of
-  # the compatibility inventory, but are not 1.4.0 source-build targets until
+  # the compatibility inventory, but are not 1.5.0 source-build targets until
   # their old per-version Gradle projects are restored and rerun.
   - id: fabric-1.14.4
     loader: fabric
@@ -127,6 +127,28 @@ targets:
     artifact_validation: false
     server_e2e: false
     publish: false
+  - id: fabric-26.1.2
+    loader: fabric
+    minecraft: 26.1.2
+    java: 25
+    source: platform-fabric-2612 on main
+    tag_pattern: v<mod-version>
+    status: ready-to-publish
+    build: true
+    artifact_validation: true
+    server_e2e: true
+    publish: true
+  - id: fabric-26.3
+    loader: fabric
+    minecraft: "26.3"
+    java: 25
+    source: platform-fabric-263 on main
+    tag_pattern: v<mod-version>
+    status: ready-to-publish
+    build: true
+    artifact_validation: true
+    server_e2e: true
+    publish: true
 
   # First implementation targets for the new loader-neutral core.
   - id: forge-1.20.1
@@ -145,6 +167,28 @@ targets:
     minecraft: 1.21.1
     java: 21
     branch: support/neoforge/1.21.1
+    tag_pattern: v<mod-version>
+    status: ready-to-publish
+    build: true
+    artifact_validation: true
+    server_e2e: true
+    publish: true
+  - id: neoforge-26.1.2
+    loader: neoforge
+    minecraft: 26.1.2
+    java: 25
+    source: platform-neoforge-2612 on main
+    tag_pattern: v<mod-version>
+    status: ready-to-publish
+    build: true
+    artifact_validation: true
+    server_e2e: true
+    publish: true
+  - id: neoforge-26.3
+    loader: neoforge
+    minecraft: "26.3"
+    java: 25
+    source: platform-neoforge-263 on main
     tag_pattern: v<mod-version>
     status: ready-to-publish
     build: true

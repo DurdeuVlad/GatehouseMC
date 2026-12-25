@@ -66,17 +66,18 @@ jobs:
               "\($key)_artifact_name=\(.artifact_name)",
               "\($key)_dependencies=\(.dependencies)"' release-manifest.json >> "$GITHUB_OUTPUT"
 
-      - name: Set up Java 21 for Fabric and NeoForge
+      # Gradle runs on Java 25, which Minecraft 26.x needs. The older targets still compile for Java 21 and 17.
+      - name: Set up Java 25 for Fabric and NeoForge
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       - name: Set up Gradle wrapper lane
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Fabric and NeoForge artifacts
-        run: bash ./gradlew clean test build :platform-fabric-1201:build :platform-neoforge:build --stacktrace
+        run: bash ./gradlew clean build --max-workers=2 --stacktrace
 
       - name: Set up Java 17 for Forge
         uses: actions/setup-java@v5
@@ -125,6 +126,27 @@ jobs:
       - name: Install E2E dependencies
         run: npm ci
         working-directory: tools/e2e
+
+      - name: Set up Java 25 for smoke
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Run clean dedicated-server smoke gates on Java 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          port=25565
+          while IFS= read -r target; do
+            bash tools/e2e/run-clean-server-smoke.sh \
+              "$(jq -r '.loader' <<< "$target")" \
+              ".e2e-release-$(jq -r '.id' <<< "$target")" \
+              "$port" \
+              "$(jq -r '.artifact' <<< "$target")" \
+              "$(jq -r '.minecraft' <<< "$target")"
+            port=$((port + 1))
+          done < <(jq -c '.targets[] | select(.java == "25")' release-manifest.json)
 
       - name: Set up Java 21 for smoke
         uses: actions/setup-java@v5
@@ -187,22 +209,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish Fabric 1.21.1 to CurseForge
+      # Oldest Minecraft first, so that the newest one ends on top of the CurseForge file list.
+      - name: Publish Forge 1.20.1 to CurseForge
         if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           curseforge-id: 1689020
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: release-assets/${{ steps.target.outputs.fabric_1_21_1_artifact_name }}
-          name: GatehouseMC ${{ steps.target.outputs.version }} (Fabric, Minecraft ${{ steps.target.outputs.fabric_1_21_1_minecraft }})
-          version: ${{ steps.target.outputs.version }}-fabric-mc${{ steps.target.outputs.fabric_1_21_1_minecraft }}
+          files: release-assets/${{ steps.target.outputs.forge_1_20_1_artifact_name }}
+          name: GatehouseMC ${{ steps.target.outputs.version }} (Forge, Minecraft ${{ steps.target.outputs.forge_1_20_1_minecraft }})
+          version: ${{ steps.target.outputs.version }}-forge-mc${{ steps.target.outputs.forge_1_20_1_minecraft }}
           version-type: release
           changelog-file: CHANGELOG.md
-          loaders: fabric
+          loaders: forge
           environment: dedicated-server
-          game-versions: ${{ steps.target.outputs.fabric_1_21_1_minecraft }}
-          java: ${{ steps.target.outputs.fabric_1_21_1_java }}
-          dependencies: ${{ steps.target.outputs.fabric_1_21_1_dependencies }}
+          game-versions: ${{ steps.target.outputs.forge_1_20_1_minecraft }}
+          java: ${{ steps.target.outputs.forge_1_20_1_java }}
+          dependencies: ${{ steps.target.outputs.forge_1_20_1_dependencies }}
           fail-mode: fail
           retry-attempts: 3
           retry-delay: 10000
@@ -227,27 +250,7 @@ jobs:
           retry-attempts: 3
           retry-delay: 10000
 
-      - name: Publish Forge to CurseForge
-        if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
-        uses: Kir-Antipov/mc-publish@v3.3
-        with:
-          curseforge-id: 1689020
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: release-assets/${{ steps.target.outputs.forge_1_20_1_artifact_name }}
-          name: GatehouseMC ${{ steps.target.outputs.version }} (Forge, Minecraft ${{ steps.target.outputs.forge_1_20_1_minecraft }})
-          version: ${{ steps.target.outputs.version }}-forge-mc${{ steps.target.outputs.forge_1_20_1_minecraft }}
-          version-type: release
-          changelog-file: CHANGELOG.md
-          loaders: forge
-          environment: dedicated-server
-          game-versions: ${{ steps.target.outputs.forge_1_20_1_minecraft }}
-          java: ${{ steps.target.outputs.forge_1_20_1_java }}
-          dependencies: ${{ steps.target.outputs.forge_1_20_1_dependencies }}
-          fail-mode: fail
-          retry-attempts: 3
-          retry-delay: 10000
-
-      - name: Publish NeoForge to CurseForge
+      - name: Publish NeoForge 1.21.1 to CurseForge
         if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
         uses: Kir-Antipov/mc-publish@v3.3
         with:
@@ -263,6 +266,106 @@ jobs:
           game-versions: ${{ steps.target.outputs.neoforge_1_21_1_minecraft }}
           java: ${{ steps.target.outputs.neoforge_1_21_1_java }}
           dependencies: ${{ steps.target.outputs.neoforge_1_21_1_dependencies }}
+          fail-mode: fail
+          retry-attempts: 3
+          retry-delay: 10000
+
+      - name: Publish Fabric 1.21.1 to CurseForge
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: 1689020
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release-assets/${{ steps.target.outputs.fabric_1_21_1_artifact_name }}
+          name: GatehouseMC ${{ steps.target.outputs.version }} (Fabric, Minecraft ${{ steps.target.outputs.fabric_1_21_1_minecraft }})
+          version: ${{ steps.target.outputs.version }}-fabric-mc${{ steps.target.outputs.fabric_1_21_1_minecraft }}
+          version-type: release
+          changelog-file: CHANGELOG.md
+          loaders: fabric
+          environment: dedicated-server
+          game-versions: ${{ steps.target.outputs.fabric_1_21_1_minecraft }}
+          java: ${{ steps.target.outputs.fabric_1_21_1_java }}
+          dependencies: ${{ steps.target.outputs.fabric_1_21_1_dependencies }}
+          fail-mode: fail
+          retry-attempts: 3
+          retry-delay: 10000
+
+      - name: Publish NeoForge 26.1.2 to CurseForge
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: 1689020
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release-assets/${{ steps.target.outputs.neoforge_26_1_2_artifact_name }}
+          name: GatehouseMC ${{ steps.target.outputs.version }} (NeoForge, Minecraft ${{ steps.target.outputs.neoforge_26_1_2_minecraft }})
+          version: ${{ steps.target.outputs.version }}-neoforge-mc${{ steps.target.outputs.neoforge_26_1_2_minecraft }}
+          version-type: release
+          changelog-file: CHANGELOG.md
+          loaders: neoforge
+          environment: dedicated-server
+          game-versions: ${{ steps.target.outputs.neoforge_26_1_2_minecraft }}
+          java: ${{ steps.target.outputs.neoforge_26_1_2_java }}
+          dependencies: ${{ steps.target.outputs.neoforge_26_1_2_dependencies }}
+          fail-mode: fail
+          retry-attempts: 3
+          retry-delay: 10000
+
+      - name: Publish Fabric 26.1.2 to CurseForge
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: 1689020
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release-assets/${{ steps.target.outputs.fabric_26_1_2_artifact_name }}
+          name: GatehouseMC ${{ steps.target.outputs.version }} (Fabric, Minecraft ${{ steps.target.outputs.fabric_26_1_2_minecraft }})
+          version: ${{ steps.target.outputs.version }}-fabric-mc${{ steps.target.outputs.fabric_26_1_2_minecraft }}
+          version-type: release
+          changelog-file: CHANGELOG.md
+          loaders: fabric
+          environment: dedicated-server
+          game-versions: ${{ steps.target.outputs.fabric_26_1_2_minecraft }}
+          java: ${{ steps.target.outputs.fabric_26_1_2_java }}
+          dependencies: ${{ steps.target.outputs.fabric_26_1_2_dependencies }}
+          fail-mode: fail
+          retry-attempts: 3
+          retry-delay: 10000
+
+      - name: Publish NeoForge 26.3 to CurseForge
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: 1689020
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release-assets/${{ steps.target.outputs.neoforge_26_3_artifact_name }}
+          name: GatehouseMC ${{ steps.target.outputs.version }} (NeoForge, Minecraft ${{ steps.target.outputs.neoforge_26_3_minecraft }})
+          version: ${{ steps.target.outputs.version }}-neoforge-mc${{ steps.target.outputs.neoforge_26_3_minecraft }}
+          version-type: release
+          changelog-file: CHANGELOG.md
+          loaders: neoforge
+          environment: dedicated-server
+          game-versions: ${{ steps.target.outputs.neoforge_26_3_minecraft }}
+          java: ${{ steps.target.outputs.neoforge_26_3_java }}
+          dependencies: ${{ steps.target.outputs.neoforge_26_3_dependencies }}
+          fail-mode: fail
+          retry-attempts: 3
+          retry-delay: 10000
+
+      - name: Publish Fabric 26.3 to CurseForge
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_storefronts
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: 1689020
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release-assets/${{ steps.target.outputs.fabric_26_3_artifact_name }}
+          name: GatehouseMC ${{ steps.target.outputs.version }} (Fabric, Minecraft ${{ steps.target.outputs.fabric_26_3_minecraft }})
+          version: ${{ steps.target.outputs.version }}-fabric-mc${{ steps.target.outputs.fabric_26_3_minecraft }}
+          version-type: release
+          changelog-file: CHANGELOG.md
+          loaders: fabric
+          environment: dedicated-server
+          game-versions: ${{ steps.target.outputs.fabric_26_3_minecraft }}
+          java: ${{ steps.target.outputs.fabric_26_3_java }}
+          dependencies: ${{ steps.target.outputs.fabric_26_3_dependencies }}
           fail-mode: fail
           retry-attempts: 3
           retry-delay: 10000
