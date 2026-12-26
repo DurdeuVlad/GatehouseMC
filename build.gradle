@@ -34,8 +34,20 @@ dependencies {
 
     implementation "net.dv8tion:JDA:${jda_version}"
     include "net.dv8tion:JDA:${jda_version}"
+    // include is not transitive: without these, switching Discord on ends in NoClassDefFoundError.
+    // Everything JDA needs except its voice libraries (opus-java, tink, protobuf).
+    ["org.apache.commons:commons-collections4:4.5.0",
+     "net.sf.trove4j:core:3.1.0",
+     "com.fasterxml.jackson.core:jackson-annotations:2.22",
+     "com.fasterxml.jackson.core:jackson-core:2.22.0",
+     "com.fasterxml.jackson.core:jackson-databind:2.22.0",
+     "com.neovisionaries:nv-websocket-client:2.14",
+     "com.squareup.okhttp3:okhttp-jvm:5.4.0",
+     "com.squareup.okio:okio-jvm:3.17.0",
+     "org.jetbrains.kotlin:kotlin-stdlib:2.2.21"].each { include it }
     implementation "org.slf4j:slf4j-api:${slf4j_version}"
-    include "org.slf4j:slf4j-api:${slf4j_version}"
+    include "org.slf4j:slf4j-api:${bundled_slf4j_version}"
+    include "org.apache.logging.log4j:log4j-slf4j-impl:${bundled_log4j_bridge_version}"
 
     testImplementation platform("org.junit:junit-bom:${junit_version}")
     testImplementation "org.junit.jupiter:junit-jupiter"
@@ -45,21 +57,22 @@ dependencies {
 
 processResources {
     inputs.property "version", project.version
+    inputs.property "java_version", project.java_version
 
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version, "loader_version": project.loader_version, "fabric_version": project.fabric_version, "minecraft_version": project.minecraft_version
+    filesMatching(["fabric.mod.json", "gatehousemc.mixins.json"]) {
+        expand "version": project.version, "loader_version": project.loader_version, "fabric_version": project.fabric_version, "minecraft_version": project.minecraft_version, "java_version": project.java_version
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 17
+    options.release = project.java_version as Integer
     options.encoding = "UTF-8"
 }
 
 java {
     withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = JavaVersion.toVersion(project.java_version)
+    targetCompatibility = JavaVersion.toVersion(project.java_version)
 }
 
 jar {
