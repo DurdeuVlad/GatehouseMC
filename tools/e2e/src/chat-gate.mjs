@@ -98,6 +98,7 @@ async function stopServer() {
   return Date.now() - started
 }
 
+// One after the other: when many refused players join in the same instant, Minecraft itself can freeze.
 function join(name) {
   return new Promise((resolve) => {
     const client = spawn(process.execPath, [path.join(here, 'smoke.mjs')], {
@@ -148,7 +149,7 @@ const healthy = () => until(() => discord.online() && telegram.waiting && rcon('
 /** A new setting reconnects both chats a moment after the command has answered. */
 async function set(name, value) {
   const connections = discord.identifies
-  await rcon(`gatehouse config set ${name} ${value}`)
+  if (/is already/.test(await rcon(`gatehouse config set ${name} ${value}`))) return
   await until(() => discord.identifies > connections)
   await healthy()
 }
@@ -229,7 +230,7 @@ const scenarios = {
   },
 
   async refuse() {
-    await Promise.all(['Bob', 'Carol', 'Dan'].map(join))
+    for (const name of ['Bob', 'Carol', 'Dan']) await join(name)
     for (const name of ['Bob', 'Carol', 'Dan']) check(`${name} waits in both chats`, await both(name), name)
     const outsider = telegram.press(nobody, tcard('Bob'), 'Approve')
     check('a stranger cannot press in Telegram', await until(() => outsider.answered) && outsider.text !== '' && tlabels(tcard('Bob')).length === 3, outsider)
@@ -379,7 +380,7 @@ const scenarios = {
     await set('requests.newRequestBurst', '100')
     await healthy()
     const names = Array.from({ length: 14 }, (_, index) => `LongPlayerName${index + 10}`)
-    await Promise.all(names.map(join))
+    for (const name of names) await join(name)
     await until(() => names.every((name) => card(name)), 60000)
     const list = await discord.slash(owner, discord.channel, ['requests'], { status: 'all' })
     await settled(list); await until(() => said(list) !== '')
@@ -480,6 +481,7 @@ try {
 } catch (error) {
   failure = String(error?.stack ?? error)
   console.error(failure)
+  try { console.error(fs.readFileSync(path.join(serverDirectory, 'server.log'), 'utf8').split('\n').slice(-40).join('\n')) } catch { /* no log yet */ }
   console.error('refused so far:', [...new Set([...discord.problems, ...telegram.problems])])
 } finally {
   if (child && child.exitCode === null) try { process.kill(-child.pid) } catch { /* already gone */ }
