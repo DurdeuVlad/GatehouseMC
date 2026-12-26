@@ -76,8 +76,8 @@ The remaining release actions are:
 
 - The local matrix does not cover arbitrary third-party mod stacks; compatibility
   claims still require a representative modpack test.
-- Real Discord and Telegram credentials were not used. Their adapters need
-  fake-transport coverage and optional secret-backed smoke tests.
+- Real Discord and Telegram credentials were never used. The whole flow is
+  played against stand-ins for both services (`docs/TESTING.md`, E2E-13).
 - The full M9 acceptance matrix is automated by `tools/e2e/src/m9-matrix.mjs`.
 - GitHub Actions is configured, but the private repository's jobs currently
   cannot start because GitHub reports an account billing/spending-limit

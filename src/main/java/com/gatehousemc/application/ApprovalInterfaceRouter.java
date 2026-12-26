@@ -37,8 +37,11 @@ public final class ApprovalInterfaceRouter {
         }
         if (mode == RoutingMode.FANOUT) {
             List<CompletableFuture<PublicationRef>> futures = providers.stream()
-                    .filter(provider -> enabled(provider) && existing.stream().noneMatch(ref -> ref.provider().equals(provider.id())))
-                    .map(provider -> provider.publish(request).toCompletableFuture())
+                    .filter(provider -> (enabled(provider) || provider.health() == ProviderHealth.STARTING) && existing.stream().noneMatch(ref -> ref.provider().equals(provider.id())))
+                    // A chat that is only connecting gets the request with the next attempt instead of never.
+                    .map(provider -> provider.health() == ProviderHealth.STARTING
+                            ? CompletableFuture.<PublicationRef>failedFuture(new IllegalStateException(provider.id() + " is still connecting"))
+                            : provider.publish(request).toCompletableFuture())
                     .toList();
             if (futures.isEmpty()) return CompletableFuture.completedFuture(List.copyOf(existing));
             CompletableFuture<List<PublicationRef>> result = new CompletableFuture<>();
