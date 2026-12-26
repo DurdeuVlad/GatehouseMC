@@ -2,6 +2,13 @@
 
 All notable changes to **GatehouseMC** will be documented in this file.
 
+## 1.0.3: Repairs for old Minecraft versions
+
+### Fixed
+- Discord works. 1.0.2 lacked the libraries for it, so with `discord.enabled` set to true the whole mod stayed off: no requests, no `/gatehouse` commands.
+
+This version repairs what was there. New features are in Gatehouse 1.3 and newer, for Minecraft 1.20.1, 1.21.1 and 26.x.
+
 ## 1.0.2 — Discord outbox diagnostics, retry log noise reduction, and online-mode join fix
 
 ### Fixed
