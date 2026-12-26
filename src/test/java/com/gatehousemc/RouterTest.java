@@ -58,6 +58,20 @@ class RouterTest {
     }
 
     @Test
+    void fanoutAsksForAnotherAttemptWhileOneChatIsStillConnecting() {
+        RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("Alice"), RequestStatus.PENDING,
+                1, Instant.EPOCH, Instant.EPOCH, null, null, null);
+        ApprovalInterfaceRouter router = new ApprovalInterfaceRouter(List.of(new FakeProvider("discord", false),
+                new FakeProvider("telegram", false, ProviderHealth.STARTING)), RoutingMode.FANOUT);
+
+        CompletionException failure = assertThrows(CompletionException.class,
+                () -> router.publish(request).toCompletableFuture().join());
+
+        FanoutPublishException error = (FanoutPublishException) failure.getCause();
+        assertEquals(List.of("discord"), error.successfulPublications().stream().map(PublicationRef::provider).toList());
+    }
+
+    @Test
     void aServerWithoutChatProvidersIsNotADeliveryFailure() {
         RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("Alice"), RequestStatus.PENDING,
                 1, Instant.EPOCH, Instant.EPOCH, null, null, null);

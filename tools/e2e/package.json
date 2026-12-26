@@ -14,6 +14,11 @@
     "smoke": "node src/smoke.mjs",
     "release-gate": "node src/release-gate.mjs",
     "ci-gate": "node src/ci-gate.mjs",
-    "m9-matrix": "node src/m9-matrix.mjs"
+    "m9-matrix": "node src/m9-matrix.mjs",
+    "chat-gate": "node src/chat-gate.mjs"
+  },
+  "devDependencies": {
+    "ajv": "^8.21.0",
+    "ws": "^8.23.4"
   }
 }

@@ -20,8 +20,10 @@ import com.gatehousemc.integration.common.CallbackActionParser;
 import com.gatehousemc.integration.common.CallbackActionParser.ParsedCallback;
 import com.gatehousemc.port.ApprovalInterface;
 import com.gatehousemc.port.ProviderHealth;
+import com.gatehousemc.port.RetryLaterException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -274,12 +276,16 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
 
     private void pollLoop() {
         long retrySeconds = 2;
+        // The first question, and the first after a failure, does not wait for news.
+        // So the bot is known to work at once and not after 20 seconds.
+        int waitSeconds = 0;
         while (running) {
             try {
-                String payload = "{\"timeout\":20,\"offset\":" + offset + ",\"allowed_updates\":[\"callback_query\",\"message\"]}";
+                String payload = "{\"timeout\":" + waitSeconds + ",\"offset\":" + offset + ",\"allowed_updates\":[\"callback_query\",\"message\"]}";
                 JsonArray updates = api.post("getUpdates", payload).join().getAsJsonArray("result");
                 if (!running) return;
                 retrySeconds = 2;
+                waitSeconds = 20;
                 health = needsPairing() ? ProviderHealth.SETUP_REQUIRED : ProviderHealth.HEALTHY;
                 updates.forEach(update -> {
                     JsonObject value = update.getAsJsonObject();
@@ -291,7 +297,9 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                 if (!running) return;
                 health = ProviderHealth.DEGRADED;
                 lastActionableError = safeError(error);
-                try { TimeUnit.SECONDS.sleep(retrySeconds); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+                waitSeconds = 0;
+                long wait = Math.max(retrySeconds, RetryLaterException.waitIn(error).toSeconds());
+                try { TimeUnit.SECONDS.sleep(wait); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
                 retrySeconds = Math.min(60, retrySeconds * 2);
             }
         }
@@ -442,7 +450,8 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     }
 
     private static String json(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        String quoted = new JsonPrimitive(value).toString();
+        return quoted.substring(1, quoted.length() - 1);
     }
 
     private String safeError(Throwable error) {

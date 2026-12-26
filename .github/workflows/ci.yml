@@ -145,6 +145,70 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
+  # Plays the same mod against stand-ins for Discord and Telegram, built from their official documentation:
+  # setup with a code, buttons, repeated and opposite presses, restarts, outages, silence, rate limits,
+  # missing rights, refused tokens. No real account and no real token is involved.
+  chats:
+    name: ${{ matrix.loader }} ${{ matrix.minecraft }} chats
+    runs-on: ubuntu-latest
+    needs: [fabric-and-neoforge, forge]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { loader: fabric, minecraft: 1.21.1, java: '21' }
+          - { loader: neoforge, minecraft: 1.21.1, java: '21' }
+          - { loader: fabric, minecraft: 1.20.1, java: '17' }
+          - { loader: forge, minecraft: 1.20.1, java: '17' }
+          - { loader: fabric, minecraft: 26.1.2, java: '25' }
+          - { loader: neoforge, minecraft: 26.1.2, java: '25' }
+          - { loader: fabric, minecraft: '26.3', java: '25' }
+          - { loader: neoforge, minecraft: '26.3', java: '25' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gatehousemc-*-${{ github.run_id }}
+          merge-multiple: true
+          path: dist
+      - name: Install E2E dependencies
+        run: npm ci
+        working-directory: tools/e2e
+      - name: Fetch the official Discord API specification
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/discord-openapi.json" \
+            https://raw.githubusercontent.com/discord/discord-api-spec/860a27080be053cf05dc1a7f810eec5e0631ef43/specs/openapi.json
+          echo "151e5dccfa5e3d111fe869c8f13859f17366c40513e7322106357cf38765ead3  $RUNNER_TEMP/discord-openapi.json" | sha256sum --check
+      - name: Play the whole flow in both chats
+        env:
+          E2E_DRIVER: chat-gate
+          E2E_RCON_PORT: '25575'
+          E2E_RCON_PASSWORD: e2e-workflow
+        run: |
+          # The stand-ins answer on the port of https.
+          sudo sysctl net.ipv4.ip_unprivileged_port_start=443
+          export DISCORD_OPENAPI_FILE="$RUNNER_TEMP/discord-openapi.json"
+          bash tools/e2e/run-clean-server-smoke.sh ${{ matrix.loader }} .e2e-server 25565 \
+            dist/gatehousemc-${{ matrix.loader }}-mc${{ matrix.minecraft }}-*.jar ${{ matrix.minecraft }}
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chats-${{ matrix.loader }}-${{ matrix.minecraft }}-${{ github.run_id }}
+          path: |
+            build/e2e/artifacts/${{ matrix.loader }}/chat-gate.json
+            .e2e-server/server.log
+          include-hidden-files: true
+          if-no-files-found: warn
+
   # Fabric 1.20.1 servers still run 1.0.2, so the update to the current version must keep their requests.
   # Java 21, because 1.0.2 refuses to start on Java 17.
   upgrade:
@@ -230,7 +294,7 @@ jobs:
     name: build
     runs-on: ubuntu-latest
     if: always()
-    needs: [fabric-and-neoforge, forge, dedicated-server, upgrade, neoforge-shutdown-gate]
+    needs: [fabric-and-neoforge, forge, dedicated-server, chats, upgrade, neoforge-shutdown-gate]
     steps:
       - name: Require every job to have passed
         run: test '${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}' = false

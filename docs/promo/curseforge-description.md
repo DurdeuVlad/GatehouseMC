@@ -62,11 +62,11 @@ A fresh install needs none of this. Every setting starts with a sensible default
 
 | Minecraft | Fabric | NeoForge | Forge | Gatehouse |
 | --- | --- | --- | --- | --- |
-| 26.3 | Yes | Yes | | 1.6.0 |
-| 26.1.2 | Yes | Yes | | 1.6.0 |
-| 1.21.1 | Yes | Yes | | 1.6.0 |
-| 1.20.1 | Yes | | Yes | 1.6.0 |
-| 1.14.4 to 1.21.4 | Yes | | | 1.0.2 (older feature set) |
+| 26.3 | Yes | Yes | | 1.6.1 |
+| 26.1.2 | Yes | Yes | | 1.6.1 |
+| 1.21.1 | Yes | Yes | | 1.6.1 |
+| 1.20.1 | Yes | | Yes | 1.6.1 |
+| 1.14.4 to 1.21.4 | Yes | | | 1.0.3 (older feature set) |
 
 Minecraft 26.1.2 and 26.3 need Java 25. On Fabric, those two versions show Minecraft's own "Run Command" screen after staff click a button in chat.
 

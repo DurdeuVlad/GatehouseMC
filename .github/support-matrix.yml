@@ -1,6 +1,6 @@
 schema: 1
 project: GatehouseMC
-release_line: 1.5.x
+release_line: 1.6.x
 
 # This is the human-readable release-target summary. The machine-validated
 # source of truth is support-matrix.json. A row is not publishable merely
@@ -12,14 +12,13 @@ release_gates:
   require_server_e2e: true
 
 targets:
-  # These artifacts existed in the 1.0.1 Fabric release. They remain part of
-  # the compatibility inventory, but are not 1.6.0 source-build targets until
-  # their old per-version Gradle projects are restored and rerun.
+  # Each of these has its own branch, named after the Minecraft version, and was
+  # repaired in 1.0.3. They are not 1.6.1 source-build targets.
   - id: fabric-1.14.4
     loader: fabric
     minecraft: 1.14.4
     java: 8
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -28,7 +27,7 @@ targets:
     loader: fabric
     minecraft: 1.15.2
     java: 8
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -37,7 +36,7 @@ targets:
     loader: fabric
     minecraft: 1.16.5
     java: 8
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -46,7 +45,7 @@ targets:
     loader: fabric
     minecraft: 1.17.1
     java: 16
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -55,7 +54,7 @@ targets:
     loader: fabric
     minecraft: 1.18.2
     java: 17
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -64,7 +63,7 @@ targets:
     loader: fabric
     minecraft: 1.19.2
     java: 17
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -73,7 +72,7 @@ targets:
     loader: fabric
     minecraft: 1.19.4
     java: 17
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -93,7 +92,7 @@ targets:
     loader: fabric
     minecraft: 1.20.4
     java: 17
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -102,7 +101,7 @@ targets:
     loader: fabric
     minecraft: 1.20.6
     java: 21
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false
@@ -122,7 +121,7 @@ targets:
     loader: fabric
     minecraft: 1.21.4
     java: 21
-    status: published-v1.0.1
+    status: published-v1.0.3
     build: false
     artifact_validation: false
     server_e2e: false

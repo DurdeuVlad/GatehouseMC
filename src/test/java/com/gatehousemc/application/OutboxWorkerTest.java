@@ -3,6 +3,7 @@ package com.gatehousemc.application;
 import com.gatehousemc.domain.*;
 import com.gatehousemc.port.ApprovalInterface;
 import com.gatehousemc.port.ProviderHealth;
+import com.gatehousemc.port.RetryLaterException;
 import com.gatehousemc.port.RoutingMode;
 import com.gatehousemc.port.WorkflowRepository;
 import org.apache.logging.log4j.Level;
@@ -17,9 +18,11 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -61,6 +64,26 @@ class OutboxWorkerTest {
 
         assertFalse(completeCalled.get(), "Failing publish must NEVER call completeOutbox");
         assertTrue(retryCalled.get(), "Failing publish MUST call retryOutbox");
+    }
+
+    @Test
+    @DisplayName("A chat service that names a waiting time is not asked again before it is over")
+    void retryWaitsAsLongAsTheServiceAsks() {
+        OutboxEvent event = new OutboxEvent(UUID.randomUUID(), "REQUEST_CREATED", UUID.randomUUID(), "{}",
+                OutboxEvent.OutboxState.PROCESSING, 0, NOW, NOW, NOW, null);
+        List<Instant> retries = new ArrayList<>();
+        WorkflowRepository repository = mock(WorkflowRepository.class, (proxy, method, args) -> {
+            if (method.getName().equals("retryOutbox")) retries.add((Instant) args[1]);
+            return null;
+        });
+        OutboxWorker worker = new OutboxWorker(repository,
+                new ApprovalInterfaceRouter(List.of(), RoutingMode.PRIMARY_FALLBACK), () -> NOW);
+
+        RuntimeException limited = new RetryLaterException("Too Many Requests", Duration.ofSeconds(35));
+        worker.handleFinish(event, new FanoutPublishException(List.of(), new CompletionException(limited)));
+        worker.handleFinish(event, new IllegalStateException("Bad Gateway"));
+
+        assertEquals(List.of(NOW.plusSeconds(35), NOW.plusSeconds(1)), retries);
     }
 
     @Test
