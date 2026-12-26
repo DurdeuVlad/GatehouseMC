@@ -1,67 +1,77 @@
 [
  {
-  "file": "01-request.jpg",
-  "title": "Players ask just by trying to join",
-  "description": "Not whitelisted? Gatehouse files a request and tells the player to try again after approval."
+  "file": "01-town.jpg",
+  "title": "A full server, and you approved everyone",
+  "description": "Gatehouse lets you decide who joins your Minecraft server. Players install nothing. The castle is a picture for your whitelist, not part of the mod."
  },
  {
-  "file": "02-queue.jpg",
-  "title": "Every request in one queue",
-  "description": "/gatehouse requests lists pending players with their attempt count. Filter by pending, approved, denied or blocked."
+  "file": "02-knock.jpg",
+  "title": "New player at the gate",
+  "description": "Someone who is not on the whitelist tries to join. That alone sends you a request."
  },
  {
-  "file": "03-show.jpg",
-  "title": "All the details in one line",
-  "description": "/gatehouse show <name> gives the request, its status, the offline UUID and how often they tried."
+  "file": "03-chat.jpg",
+  "title": "Approve them from the game chat",
+  "description": "Staff see who is asking and click Approve, Deny or Block."
  },
  {
-  "file": "04-approve.jpg",
-  "title": "Approve with one command",
-  "description": "/gatehouse approve <name> adds them to Minecraft's own whitelist and records who approved it."
+  "file": "04-phone.jpg",
+  "title": "Or approve from Discord or Telegram",
+  "description": "Approve, Deny and Block buttons with a confirm step. Only your staff can use them, and both are optional. The phone screen is drawn for this picture."
  },
  {
-  "file": "05-joined.jpg",
-  "title": "They reconnect and play",
-  "description": "Alex_Builds was approved and is now in the player list. No client mod, no sign-up page."
+  "file": "05-welcome.jpg",
+  "title": "Approved? They join again and play",
+  "description": "Approved players go on Minecraft's own whitelist, so removing the mod breaks nothing."
  },
  {
-  "file": "06-pending.jpg",
-  "title": "No duplicate requests",
-  "description": "Trying again does not spam your staff. The player is told the request is still pending."
+  "file": "06-griefer.jpg",
+  "title": "Someone you do not want?",
+  "description": "Press Block once and they cannot ask again."
  },
  {
-  "file": "07-denied.jpg",
-  "title": "Denied players wait it out",
-  "description": "A denial comes with a cooldown (24 hours by default) before they can ask again."
+  "file": "07-kept-out.jpg",
+  "title": "Blocked means blocked",
+  "description": "Every new request from that name is refused until you unblock it."
  },
  {
-  "file": "08-blocked.jpg",
-  "title": "Block troublemakers for good",
-  "description": "/gatehouse block stops all future requests from that name until you unblock it."
+  "file": "08-request.jpg",
+  "title": "What the new player sees",
+  "description": "The request is sent for them. They only have to try again after you approve."
  },
  {
-  "file": "09-history.jpg",
-  "title": "Full history, nothing forgotten",
-  "description": "/gatehouse requests all shows approved, denied, blocked and pending requests together."
+  "file": "09-blocked.jpg",
+  "title": "What a blocked player sees",
+  "description": "A clear answer, and no way to spam your staff."
  },
  {
-  "file": "10-undo.jpg",
-  "title": "Made a mistake? Undo it",
-  "description": "/gatehouse undo reopens a decision and takes the name back off the whitelist."
+  "file": "10-crowd.jpg",
+  "title": "Let your friends in, keep strangers out",
+  "description": "Works on Fabric, Forge and NeoForge servers, from Minecraft 1.20.1 to 26.3."
  },
  {
-  "file": "11-language.jpg",
-  "title": "Speaks your players' language",
-  "description": "Every player and staff message is translatable. English and Romanian ship in the jar."
+  "file": "11-party.jpg",
+  "title": "Then enjoy your server",
+  "description": "No sign-up page, no form, no client mod for your players."
  },
  {
-  "file": "12-commands.jpg",
-  "title": "Everything under /gatehouse",
-  "description": "Tab-complete for every action. Separate permission levels for viewing, deciding and managing."
+  "file": "12-queue.jpg",
+  "title": "Every request in one list",
+  "description": "/gatehouse requests shows who is waiting and how often they tried. Filter by pending, approved, denied or blocked."
  },
  {
-  "file": "13-discord.jpg",
-  "title": "Approve from Discord or Telegram",
-  "description": "Approve, Deny, Block and Undo buttons with a confirm step. Only your staff can click them."
+  "file": "13-history.jpg",
+  "title": "Nothing is forgotten",
+  "description": "/gatehouse requests all shows every decision that was made."
+ },
+ {
+  "file": "14-undo.jpg",
+  "title": "Wrong button? Undo it",
+  "description": "/gatehouse undo reopens the decision and takes the name back off the whitelist."
+ },
+ {
+  "file": "15-discord.jpg",
+  "title": "The real thing in Discord",
+  "description": "Requests as they arrive in a staff channel, with Approve, Deny, Block and Undo."
  }
 ]
