@@ -25,6 +25,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,13 +59,22 @@ class TelegramApiClientTest {
     @Test
     void rateLimitSaysHowLongToWait() {
         BlockingHttpClient httpClient = new BlockingHttpClient();
-        CompletableFuture<JsonObject> response = new TelegramApiClient("token", httpClient).post("sendMessage", "{}");
+        TelegramApiClient client = new TelegramApiClient("token", httpClient);
+        CompletableFuture<JsonObject> response = client.post("sendMessage", "{}");
         httpClient.pending.complete(new Answer(429, "{\"ok\":false,\"error_code\":429,"
                 + "\"description\":\"Too Many Requests: retry after 35\",\"parameters\":{\"retry_after\":35}}"));
 
         CompletionException error = assertThrows(CompletionException.class, response::join);
         assertEquals(Duration.ofSeconds(35), RetryLaterException.waitIn(error));
         assertEquals("Telegram HTTP 429: Too Many Requests: retry after 35", error.getCause().getMessage());
+
+        // The next message is held back here, but the answer to a button is not a message.
+        httpClient.last = null;
+        CompletionException held = assertThrows(CompletionException.class, () -> client.post("editMessageText", "{}").join());
+        assertTrue(RetryLaterException.waitIn(held).toSeconds() > 30);
+        assertNull(httpClient.last);
+        client.post("answerCallbackQuery", "{}");
+        assertNotNull(httpClient.last);
     }
 
     @Test

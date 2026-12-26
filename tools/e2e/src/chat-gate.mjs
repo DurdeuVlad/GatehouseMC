@@ -360,7 +360,7 @@ const scenarios = {
     check('a press during a Discord limit is still answered', (await press).acknowledged && (await press).answers.length + Number((await press).edited > 0) > 0, card('Crowd11'))
     const many = Array.from({ length: 8 }, () => telegram.press(boss, tcard('Crowd10'), 'Deny'))
     check('eight fast presses are all answered', await until(() => many.every((query) => query.answered)), many)
-    check('fast presses are told to slow down', many.some((query) => /too|wait|slow|second/i.test(query.text)), many.map((query) => query.text))
+    check('fast presses are told to slow down', many.some((query) => /rate limited|retry/i.test(query.text)), many.map((query) => query.text))
   },
 
   async long() {

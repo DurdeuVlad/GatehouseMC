@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 final class TelegramApiClient implements TelegramTransport {
     /**
@@ -26,6 +27,8 @@ final class TelegramApiClient implements TelegramTransport {
     private final Set<CompletableFuture<?>> requests = ConcurrentHashMap.newKeySet();
     private final Object requestLock = new Object();
     private boolean closed;
+    /** Until then Telegram takes no messages, in {@link System#nanoTime()}. */
+    private volatile long limitedUntil = System.nanoTime();
 
     TelegramApiClient(String token) {
         this(token, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
@@ -37,6 +40,13 @@ final class TelegramApiClient implements TelegramTransport {
     }
 
     public CompletableFuture<JsonObject> post(String method, String payload) {
+        boolean message = method.equals("sendMessage") || method.equals("editMessageText");
+        long limited = limitedUntil - System.nanoTime();
+        if (message && limited > 0) {
+            Duration wait = Duration.ofSeconds(TimeUnit.NANOSECONDS.toSeconds(limited) + 1);
+            return CompletableFuture.failedFuture(new RetryLaterException(
+                    "Telegram asked to wait " + wait.toSeconds() + " more seconds", wait));
+        }
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + method))
                 .timeout(ANSWER_TIME)
                 .header("Content-Type", "application/json")
@@ -52,9 +62,11 @@ final class TelegramApiClient implements TelegramTransport {
         return rawResponse
                 .thenApply(response -> {
                     if (response.statusCode() / 100 != 2) {
-                        String message = "Telegram HTTP " + response.statusCode() + reason(response.body());
-                        if (response.statusCode() == 429) throw new RetryLaterException(message, retryAfter(response.body()));
-                        throw new IllegalStateException(message);
+                        String reason = "Telegram HTTP " + response.statusCode() + reason(response.body());
+                        if (response.statusCode() != 429) throw new IllegalStateException(reason);
+                        Duration wait = retryAfter(response.body());
+                        if (message) limitedUntil = System.nanoTime() + wait.toNanos();
+                        throw new RetryLaterException(reason, wait);
                     }
                     JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
                     if (!body.get("ok").getAsBoolean()) throw new IllegalStateException("Telegram API rejected request");
