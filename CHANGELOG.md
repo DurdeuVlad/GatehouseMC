@@ -13,7 +13,7 @@ All notable changes to **GatehouseMC** will be documented in this file.
 - Also adjustable now: how long a setup code works, and how long sent messages and join attempts are kept.
 - `config/gatehousemc/SETTINGS.txt` explains every setting. Modpacks can ship `config.json` and the `lang` folder.
 - A wrong value in the config is now named, with what is allowed.
-- Fixed, Forge and NeoForge: Gatehouse asked permission mods about a player who was still joining, which can stop the join. It now waits until the player is in.
+- Using LuckPerms on NeoForge 1.21.1? Take LuckPerms 5.4.150. The older 5.4.140 turns every player away by itself, with or without Gatehouse.
 - Nothing changes for servers that update: every new setting starts with what Gatehouse did before.
 
 ### Downloads

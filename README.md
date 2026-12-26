@@ -187,7 +187,7 @@ The fields are `{player}`, `{uuid}`, `{identity}`, `{attempts}`, `{id}`, `{statu
 - On Fabric for Minecraft 26.1.2 and 26.3, Minecraft asks staff to press "Run Command" after they click a button in chat. Typing the command skips that screen.
 - Gatehouse stores names, UUIDs, attempts and decisions in `config/gatehousemc/requests.sqlite`. It never stores IP addresses.
 - Discord and Telegram code loads only when you turn it on.
-- LuckPerms 5.4.139 and 5.4.140, the newest files for NeoForge 1.21.1 on Modrinth, stopped every join in our test on NeoForge 21.1.201. 5.4.140 did so without Gatehouse installed too. Try a login before you rely on that combination.
+- LuckPerms on NeoForge 1.21.1: use 5.4.150. The older 5.4.140 turns every player away by itself, with or without Gatehouse.
 - Minecraft itself can freeze when many refused players connect at the same instant, with or without Gatehouse. If bots hammer your server, limit new connections at your firewall or proxy.
 
 ## Build

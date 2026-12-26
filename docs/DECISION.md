@@ -262,7 +262,7 @@ This document records the accepted foundational decisions for Whitelist Request 
 ## ADR-026: Permission mods are asked only after the player has joined
 
 - **Status:** Accepted (1.6.0)
-- **Context:** Minecraft sends the first command list while the player is still joining. On Forge and NeoForge a permission mod may not know the player yet, and an exception at that point ends the login.
+- **Context:** Minecraft sends the first command list while the player is still joining. A permission mod may not know the player yet, and an exception at that point ends the login. No official LuckPerms file is known to fail because of Gatehouse: 1.5.0 works with LuckPerms 5.4.150 on NeoForge 1.21.1. This is a precaution.
 - **Decision:** While the player list does not have the player, Forge and NeoForge use the operator levels. After the login event Gatehouse sends the command list again if the permission mod says something else. A respawn is not a join: the player list still has the player, so the permission mod is asked.
 - **Rejected:** Catching the exception, because it hides real faults; checking whether the player is in the world, because that is also false during a respawn.
-- **Consequences:** Checked with LuckPerms 5.4.102 on Forge 1.20.1, 5.5.85 on NeoForge 26.1.2 and 5.5.87 on 26.3. LuckPerms 5.4.140 for NeoForge 1.21.1 fails by itself on NeoForge 21.1.201, so that pair could not be checked.
+- **Consequences:** Checked with LuckPerms 5.4.102 on Forge 1.20.1, 5.4.150 on NeoForge 1.21.1, 5.5.85 on 26.1.2 and 5.5.87 on 26.3. LuckPerms 5.4.140 fails every join on NeoForge 21.1.201 even as the only mod.
