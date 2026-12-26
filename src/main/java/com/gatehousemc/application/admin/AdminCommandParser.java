@@ -42,6 +42,7 @@ public final class AdminCommandParser {
                 case "provider" -> provider(tokens);
                 case "setup" -> setup(tokens);
                 case "admin" -> admin(tokens);
+                case "config" -> config(tokens);
                 default -> invalid("unknown command: " + root);
             };
         } catch (IllegalArgumentException error) {
@@ -136,6 +137,23 @@ public final class AdminCommandParser {
         if (operation.equals("add") && command.access().isEmpty()) return invalid("admin add requires view, decide, or manage");
         if (tokens.size() > (operation.equals("add") ? 4 : 3)) return invalid("too many admin arguments");
         return AdminCommandResult.success(command, "admin " + operation);
+    }
+
+    private static AdminCommandResult config(List<String> tokens) {
+        if (tokens.isEmpty()) return AdminCommandResult.success(AdminCommand.config(AdminCommand.Kind.CONFIG_LIST, null, null), "config");
+        String operation = tokens.get(0).toLowerCase(Locale.ROOT);
+        AdminCommand.Kind kind = switch (operation) {
+            case "list" -> AdminCommand.Kind.CONFIG_LIST;
+            case "get" -> AdminCommand.Kind.CONFIG_GET;
+            case "set" -> AdminCommand.Kind.CONFIG_SET;
+            case "reset" -> AdminCommand.Kind.CONFIG_RESET;
+            case "add" -> AdminCommand.Kind.CONFIG_ADD;
+            case "remove" -> AdminCommand.Kind.CONFIG_REMOVE;
+            default -> throw new IllegalArgumentException("unknown config operation: " + operation);
+        };
+        if (tokens.size() < 2 && kind != AdminCommand.Kind.CONFIG_LIST) return invalid("config " + operation + " requires a setting");
+        return AdminCommandResult.success(AdminCommand.config(kind, tokens.size() < 2 ? null : tokens.get(1),
+                String.join(" ", tokens.subList(Math.min(2, tokens.size()), tokens.size()))), "config " + operation);
     }
 
     private static AdminCapability parseCapability(String value) {

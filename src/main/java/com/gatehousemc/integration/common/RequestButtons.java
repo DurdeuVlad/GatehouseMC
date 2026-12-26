@@ -42,8 +42,16 @@ public final class RequestButtons {
     private final DecisionService decisions;
     private final AdminCommandService commands;
     private final ConfirmationStore confirmations;
+    private final boolean confirm;
 
     public RequestButtons(DecisionService decisions, AdminCommandService commands, ConfirmationStore confirmations) {
+        this(decisions, commands, confirmations, true);
+    }
+
+    /** Without {@code confirm} one press decides. */
+    public RequestButtons(DecisionService decisions, AdminCommandService commands, ConfirmationStore confirmations,
+                          boolean confirm) {
+        this.confirm = confirm;
         this.decisions = decisions;
         this.commands = commands;
         this.confirmations = confirmations;
@@ -60,7 +68,8 @@ public final class RequestButtons {
         if (found.isEmpty()) return done(Result.note(Messages.get("command.request_not_found")));
         RequestView request = found.get();
         return switch (callback.kind()) {
-            case PRIMARY -> done(ask(request, callback.action(), actor));
+            case PRIMARY -> confirm ? done(ask(request, callback.action(), actor))
+                    : decideAtOnce(request, callback.action(), actor);
             case CONFIRM -> confirm(request, callback.token(), actor);
             case CANCEL -> {
                 // Anyone who may decide can cancel, so one person cannot leave a request blocked for the others.
@@ -82,21 +91,28 @@ public final class RequestButtons {
         return new Result(Optional.empty(), Optional.of(new Prompt(text, confirmation.token(), request.id())), "");
     }
 
+    private CompletionStage<Result> decideAtOnce(RequestView request, DecisionAction pressed, AdminPrincipal actor) {
+        RequestAction action = action(pressed, request.status());
+        if (!RequestActionPolicy.allows(request.status(), action)) {
+            return done(Result.card(request, Messages.get("decision.already_resolved")));
+        }
+        return decide(action, request, actor);
+    }
+
     private CompletionStage<Result> confirm(RequestView request, String token, AdminPrincipal actor) {
         if (token == null) return done(Result.card(request, Messages.get("confirm.expired")));
         ConfirmationStore.ConsumeResult consumed = confirmations.consume(
                 token, actor.provider(), actor.externalId(), request.status());
         return switch (consumed.status()) {
-            case CONSUMED -> decide(consumed.confirmation().orElseThrow(), request, actor);
+            case CONSUMED -> decide(consumed.confirmation().orElseThrow().action(), request, actor);
             case WRONG_ACTOR, WRONG_PROVIDER -> done(Result.note(Messages.get("confirm.wrong_person")));
             case STALE -> done(Result.card(request, Messages.get("decision.already_resolved")));
             case EXPIRED, MISSING, MISSING_REQUEST -> done(Result.card(request, Messages.get("confirm.expired")));
         };
     }
 
-    private CompletionStage<Result> decide(ConfirmationStore.Confirmation confirmation, RequestView before,
-                                           AdminPrincipal actor) {
-        AdminCommand command = AdminCommand.base(AdminCommand.Kind.valueOf(confirmation.action().name()))
+    private CompletionStage<Result> decide(RequestAction action, RequestView before, AdminPrincipal actor) {
+        AdminCommand command = AdminCommand.base(AdminCommand.Kind.valueOf(action.name()))
                 .withRequest(RequestReference.parse(before.id().toString()), null);
         return commands.execute(command, actor).handle((result, error) -> {
             String note = error == null ? AdminResultRenderer.render(result) : Messages.get("provider.decision_failed");

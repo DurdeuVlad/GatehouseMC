@@ -11,6 +11,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SetupSessionStoreTest {
     @Test
+    void codesLiveAsLongAsTheConfigSays() {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.EPOCH);
+        SetupSessionStore store = new SetupSessionStore(now::get, new java.security.SecureRandom(),
+                new SetupSessionStore.InMemoryPersistence(), java.time.Duration.ofMinutes(30));
+        String code = store.issue("discord").code();
+        now.set(Instant.EPOCH.plusSeconds(29 * 60));
+        assertEquals(SetupSessionStore.ConsumeStatus.CONSUMED, store.consume("discord", code).status());
+    }
+
+    @Test
     void codeIsEightCharactersSingleUseAndProviderScoped() {
         AtomicReference<Instant> now = new AtomicReference<>(Instant.EPOCH);
         SetupSessionStore store = new SetupSessionStore(now::get);

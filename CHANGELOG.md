@@ -2,6 +2,32 @@
 
 All notable changes to **GatehouseMC** will be documented in this file.
 
+## 1.6.0: Make it your own
+
+- Change every setting in the game, from the console or in a command block with `/gatehouse config`. It explains each setting, completes names with Tab, and saves to the file at once. Your changes are marked with `*`, and `reset` brings a default back. Bot tokens are never shown.
+- Reword everything players and staff read, with colors: `/gatehouse config set text.reject.unknown &6Hello {0}!`. Or edit the files in `config/gatehousemc/lang`, or add a language of your own. Updates never touch your texts.
+- Lay out the request message in Discord and Telegram yourself with the text `request.card`.
+- New switches for requests: stop taking new ones (`requests.acceptNew`) and ignore server scanners by name (`requests.ignoredNames`, with `*`).
+- New switches for staff: no reminder on join, how many requests a page shows, which buttons a request has, one press instead of two, and how long that second press can take.
+- New for Discord: mention a role under each new request, show requests as colored cards, and skip the reply after a decision. New for Telegram: post into one topic of a group, and send without a sound.
+- Also adjustable now: how long a setup code works, and how long sent messages and join attempts are kept.
+- `config/gatehousemc/SETTINGS.txt` explains every setting. Modpacks can ship `config.json` and the `lang` folder.
+- A wrong value in the config is now named, with what is allowed.
+- Fixed, Forge and NeoForge: Gatehouse asked permission mods about a player who was still joining, which can stop the join. It now waits until the player is in.
+- Nothing changes for servers that update: every new setting starts with what Gatehouse did before.
+
+### Downloads
+
+- [Fabric 26.3](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-fabric-mc26.3-1.6.0.jar)
+- [NeoForge 26.3](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-neoforge-mc26.3-1.6.0.jar)
+- [Fabric 26.1.2](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-fabric-mc26.1.2-1.6.0.jar)
+- [NeoForge 26.1.2](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-neoforge-mc26.1.2-1.6.0.jar)
+- [Fabric 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-fabric-mc1.21.1-1.6.0.jar)
+- [NeoForge 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-neoforge-mc1.21.1-1.6.0.jar)
+- [Fabric 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-fabric-mc1.20.1-1.6.0.jar)
+- [Forge 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/gatehousemc-forge-mc1.20.1-1.6.0.jar)
+- [SHA-256 checksums](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.0/checksums.txt)
+
 ## 1.5.0: Minecraft 26.1.2 and 26.3
 
 - Gatehouse now runs on Minecraft 26.1.2 and 26.3, on Fabric and on NeoForge, with everything the older versions have: approve in game, on Discord or on Telegram, and LuckPerms support. There is one file per Minecraft version, so pick the one that matches your server.

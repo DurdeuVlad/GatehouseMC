@@ -2,6 +2,7 @@ package com.gatehousemc.platform.neoforge;
 
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandResultCode;
+import com.gatehousemc.application.admin.ReloadResult;
 import com.gatehousemc.config.ConfigLoader;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.PlayerIdentity;
@@ -9,6 +10,7 @@ import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.libs.PrivateLibraries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -44,7 +46,7 @@ public final class GatehouseNeoForgeMod {
         // Nothing to do in singleplayer, so a client that ships this mod is left alone.
         if (!NeoForgeSide.isDedicatedServer()) return;
         PrivateLibraries.useDirectory(FMLPaths.GAMEDIR.get().resolve("libraries").resolve(MOD_ID));
-        NeoForge.EVENT_BUS.addListener(this::onPlayerJoined);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPlayerJoined);
         NeoForge.EVENT_BUS.addListener(NeoForgeStaff::registerPermissions);
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
@@ -65,7 +67,7 @@ public final class GatehouseNeoForgeMod {
         ModConfig config = null;
         try {
             config = ConfigLoader.loadOrDefault(configDir);
-            Messages.load(config.language());
+            Messages.load(configDir, config.language());
             NeoForgeRuntime started = NeoForgeRuntime.start(server, config, configDir);
             started.setReloadHandler(GatehouseNeoForgeMod::reloadAsync);
             synchronized (RUNTIME_LOCK) {
@@ -98,7 +100,9 @@ public final class GatehouseNeoForgeMod {
 
     private void onPlayerJoined(PlayerEvent.PlayerLoggedInEvent event) {
         NeoForgeRuntime current = runtime;
-        if (current != null && event.getEntity() instanceof ServerPlayer player) NeoForgeStaff.remind(player, current);
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        NeoForgeStaff.refreshCommands(player);
+        if (current != null) NeoForgeStaff.remind(player, current);
     }
 
     private void onRegisterCommands(RegisterCommandsEvent event) {
@@ -163,7 +167,7 @@ public final class GatehouseNeoForgeMod {
                         runtime = started;
                         installed = true;
                     }
-                    Messages.load(next.language());
+                    Messages.load(configDir, next.language());
                     // closeAndAwait(), not close(): this runs on STARTUP_EXECUTOR, off the Minecraft
                     // main thread, so blocking here is fine -- and it matters, because `started`
                     // already opened a new connection to the same database file above. close()'s
@@ -171,10 +175,10 @@ public final class GatehouseNeoForgeMod {
                     // overlap run unbounded in the background instead of ending here.
                     current.closeAndAwait();
                     LOGGER.info("GatehouseMC configuration reloaded: {}", next.redactedSummary());
-                    result.complete(AdminCommandResult.success("Gatehouse configuration reloaded."));
+                    result.complete(ReloadResult.done());
                 } catch (Exception | LinkageError error) {
                     if (started != null && !installed) started.close();
-                    Messages.load(current.config().language());
+                    Messages.load(configDir, current.config().language());
                     LOGGER.error("Config reload failed; keeping the current GatehouseMC runtime", error);
                     result.complete(AdminCommandResult.error(AdminCommandResultCode.FAILED,
                             error instanceof IllegalArgumentException

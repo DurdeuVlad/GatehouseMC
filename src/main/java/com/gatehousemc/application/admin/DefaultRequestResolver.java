@@ -3,6 +3,8 @@ package com.gatehousemc.application.admin;
 import com.gatehousemc.domain.PlayerIdentity;
 import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.domain.WhitelistRequest;
+import com.gatehousemc.i18n.Messages;
+import com.gatehousemc.i18n.StatusName;
 import com.gatehousemc.port.WorkflowRepository;
 
 import java.util.EnumSet;
@@ -38,10 +40,10 @@ public final class DefaultRequestResolver implements RequestResolver {
             // Names such as "DeadBeef" also look like the start of a request id.
             return resolveUsername(new RequestReference(RequestReference.Kind.USERNAME, prefix), purpose);
         }
-        if (matches.isEmpty()) return notFound("No request matches " + prefix + ".");
+        if (matches.isEmpty()) return notFound(Messages.get("resolve.not_found", prefix));
         if (matches.size() > 1) {
             return new RequestResolution(RequestResolution.Outcome.AMBIGUOUS, Optional.empty(), Optional.empty(),
-                    "Request reference " + prefix + " is ambiguous; enter more characters or the full UUID.");
+                    Messages.get("resolve.ambiguous", prefix));
         }
         return resolveOne(Optional.of(matches.get(0)), purpose, prefix);
     }
@@ -59,8 +61,7 @@ public final class DefaultRequestResolver implements RequestResolver {
         Optional<WhitelistRequest> active = repository.findActiveByName(username);
         if (active.isPresent()) {
             return new RequestResolution(RequestResolution.Outcome.ACTIVE_CONFLICT, Optional.empty(), active,
-                    "Cannot " + purpose.name().toLowerCase(Locale.ROOT) + " " + reference.value()
-                            + ": active request " + shortId(active.get()) + " already exists. Resolve the active request first.");
+                    Messages.get("resolve.active", purpose.name().toLowerCase(Locale.ROOT), reference.value(), shortId(active.get())));
         }
         Set<RequestStatus> states = purpose == ResolutionPurpose.REOPEN
                 ? EnumSet.of(RequestStatus.DENIED, RequestStatus.BLOCKED)
@@ -70,7 +71,7 @@ public final class DefaultRequestResolver implements RequestResolver {
     }
 
     private RequestResolution resolveOne(Optional<WhitelistRequest> request, ResolutionPurpose purpose, String reference) {
-        if (request.isEmpty()) return notFound("No request matches " + reference + ".");
+        if (request.isEmpty()) return notFound(Messages.get("resolve.not_found", reference));
         WhitelistRequest value = request.get();
         if (purpose == ResolutionPurpose.SHOW) return found(value);
         RequestAction action = actionFor(purpose);
@@ -86,18 +87,15 @@ public final class DefaultRequestResolver implements RequestResolver {
     private static String invalidStateMessage(WhitelistRequest request, RequestAction action) {
         String username = request.identity().exactUsername();
         String id = shortId(request);
-        return switch (action) {
-            case APPROVE, DENY, BLOCK -> "Cannot " + action.name().toLowerCase(Locale.ROOT) + " " + username
-                    + " because request " + id + " is " + request.status()
-                    + ". Use /gatehouse reopen " + username + " first when applicable.";
-            case REOPEN -> "Cannot reopen " + username + " because request " + id + " is " + request.status() + ".";
-            case UNDO -> "Cannot undo " + username + " because request " + id + " is " + request.status()
-                    + ". Undo is valid only for APPROVED requests.";
-        };
+        return Messages.get(switch (action) {
+            case APPROVE, DENY, BLOCK -> "resolve.not_pending";
+            case REOPEN -> "resolve.not_closed";
+            case UNDO -> "resolve.not_approved";
+        }, action.name().toLowerCase(Locale.ROOT), username, id, StatusName.of(request.status()));
     }
 
     private static RequestResolution found(WhitelistRequest request) {
-        return new RequestResolution(RequestResolution.Outcome.FOUND, Optional.of(request), Optional.empty(), "Request found");
+        return new RequestResolution(RequestResolution.Outcome.FOUND, Optional.of(request), Optional.empty(), Messages.get("resolve.found"));
     }
 
     private static RequestResolution notFound(String message) {

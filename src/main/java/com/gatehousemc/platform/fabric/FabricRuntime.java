@@ -37,7 +37,7 @@ public final class FabricRuntime implements AutoCloseable {
     static FabricRuntime start(MinecraftServer server, ModConfig config, Path configDir)
             throws IOException, SQLException {
         return new FabricRuntime(server, GatehouseRuntime.start(config, new FabricVanillaWhitelistAdapter(server),
-                request -> FabricStaff.announce(server, request), configDir.resolve("config.json")));
+                request -> FabricStaff.announce(server, request, config.buttons()), configDir.resolve("config.json")));
     }
 
     static FabricRuntime degraded(MinecraftServer server, ModConfig config) {

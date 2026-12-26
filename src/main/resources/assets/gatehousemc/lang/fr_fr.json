@@ -15,5 +15,6 @@
   "button.view": "Voir",
   "staff.new_request": "{0} veut rejoindre le serveur.",
   "staff.waiting_one": "1 demande est en attente.",
-  "staff.waiting": "{0} demandes sont en attente."
+  "staff.waiting": "{0} demandes sont en attente.",
+  "reject.closed": "Ce serveur n'accepte pas de demandes de whitelist pour le moment. Réessaie plus tard."
 }

@@ -15,5 +15,6 @@
   "button.view": "Ver",
   "staff.new_request": "{0} quiere entrar en el servidor.",
   "staff.waiting_one": "Hay 1 solicitud pendiente.",
-  "staff.waiting": "Hay {0} solicitudes pendientes."
+  "staff.waiting": "Hay {0} solicitudes pendientes.",
+  "reject.closed": "Este servidor no acepta solicitudes de whitelist en este momento. Inténtalo más tarde."
 }

@@ -366,6 +366,22 @@ async function main() {
   check('reload succeeds', /reloaded/i.test(reload), { response: reload })
   await waitForStatus(healthy)
 
+  const support = 'Ask on discord.example.com'
+  const welcome = 'Hello {0}, the owner reworded this whitelist request'
+  const settings = await rcon('gatehouse config')
+  check('config lists the settings', /requests\.supportMessage/.test(settings) && /discord\.token = not set/.test(settings), { response: settings })
+  const support1 = await rcon(`gatehouse config set requests.supportMessage ${support}`)
+  check('config set answers when it counts', support1.includes(`is now ${support}`) && /from now on/i.test(support1), { response: support1 })
+  const refused = await rcon('gatehouse config set buttons.confirmSeconds 5')
+  check('config set explains a wrong value', refused.includes('from 10 to 3600'), { response: refused })
+  const secret = await rcon('gatehouse config set discord.token e2e-not-a-token')
+  check('config set refuses a token', /config\.json/i.test(secret) && !secret.includes('e2e-not-a-token'), { response: secret })
+  const text = await rcon(`gatehouse config set text.reject.pending ${welcome}`)
+  check('config set rewords a text', text.includes(welcome), { response: text })
+  const custom = (result) => result.reason.includes(`Hello ${username}, the owner reworded this whitelist request`)
+  const changed = await waitForClient('rejected', (result) => custom(result))
+  check('a refused player sees the changed settings at once', true, { result: changed.result })
+
   const configPath = path.join(serverDirectory, 'config', 'gatehousemc', 'config.json')
   const goodConfig = fs.readFileSync(configPath, 'utf8')
   fs.writeFileSync(configPath, goodConfig.slice(0, -10))
@@ -383,6 +399,9 @@ async function main() {
   await waitForStatus(healthy)
   const resumed = await waitForClient('rejected', (result) => /request|administrator|approve|pending/i.test(result.reason ?? ''))
   check('restart preserves the durable pending request', true, { result: resumed.result })
+  check('changed settings survive a restart', custom(resumed.result), { result: resumed.result })
+  const kept = await rcon('gatehouse config get requests.supportMessage')
+  check('config get shows the value after a restart', kept.includes(`requests.supportMessage = ${support}`), { response: kept })
   await stopServer()
 
   const database = await inspectDatabase()

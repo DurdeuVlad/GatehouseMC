@@ -61,7 +61,8 @@ public final class SetupService {
                     Messages.get("setup.not_connected", normalized));
         }
         String code = sessions.issue(normalized).code();
-        return AdminCommandResult.success(Messages.get("setup." + normalized + ".pair", botLink.orElseThrow(), code));
+        return AdminCommandResult.success(Messages.get("setup." + normalized + ".pair", botLink.orElseThrow(), code,
+                config.setup().codeMinutes()));
     }
 
     /** Accepts a code typed in Discord or Telegram and stores that chat. The caller reloads afterwards. */

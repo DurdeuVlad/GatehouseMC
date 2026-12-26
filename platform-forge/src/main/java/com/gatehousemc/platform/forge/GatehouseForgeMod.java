@@ -2,6 +2,7 @@ package com.gatehousemc.platform.forge;
 
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandResultCode;
+import com.gatehousemc.application.admin.ReloadResult;
 import com.gatehousemc.config.ConfigLoader;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.PlayerIdentity;
@@ -10,6 +11,7 @@ import com.gatehousemc.libs.PrivateLibraries;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -45,7 +47,7 @@ public final class GatehouseForgeMod {
         // Nothing to do in singleplayer, so a client that ships this mod is left alone.
         if (!FMLEnvironment.dist.isDedicatedServer()) return;
         PrivateLibraries.useDirectory(FMLPaths.GAMEDIR.get().resolve("libraries").resolve(MOD_ID));
-        MinecraftForge.EVENT_BUS.addListener(this::onPlayerJoined);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPlayerJoined);
         MinecraftForge.EVENT_BUS.addListener(ForgeStaff::registerPermissions);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStarted);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStopping);
@@ -66,7 +68,7 @@ public final class GatehouseForgeMod {
         ModConfig config = null;
         try {
             config = ConfigLoader.loadOrDefault(configDir);
-            Messages.load(config.language());
+            Messages.load(configDir, config.language());
             ForgeRuntime started = ForgeRuntime.start(server, config, configDir);
             started.setReloadHandler(GatehouseForgeMod::reloadAsync);
             synchronized (RUNTIME_LOCK) {
@@ -99,7 +101,9 @@ public final class GatehouseForgeMod {
 
     private void onPlayerJoined(PlayerEvent.PlayerLoggedInEvent event) {
         ForgeRuntime current = runtime;
-        if (current != null && event.getEntity() instanceof ServerPlayer player) ForgeStaff.remind(player, current);
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ForgeStaff.refreshCommands(player);
+        if (current != null) ForgeStaff.remind(player, current);
     }
 
     private void onRegisterCommands(RegisterCommandsEvent event) {
@@ -164,7 +168,7 @@ public final class GatehouseForgeMod {
                         runtime = started;
                         installed = true;
                     }
-                    Messages.load(next.language());
+                    Messages.load(configDir, next.language());
                     // closeAndAwait(), not close(): this runs on STARTUP_EXECUTOR, off the Minecraft
                     // main thread, so blocking here is fine -- and it matters, because `started`
                     // already opened a new connection to the same database file above. close()'s
@@ -172,10 +176,10 @@ public final class GatehouseForgeMod {
                     // overlap run unbounded in the background instead of ending here.
                     current.closeAndAwait();
                     LOGGER.info("GatehouseMC configuration reloaded: {}", next.redactedSummary());
-                    result.complete(AdminCommandResult.success("Gatehouse configuration reloaded."));
+                    result.complete(ReloadResult.done());
                 } catch (Exception | LinkageError error) {
                     if (started != null && !installed) started.close();
-                    Messages.load(current.config().language());
+                    Messages.load(configDir, current.config().language());
                     LOGGER.error("Config reload failed; keeping the current GatehouseMC runtime", error);
                     result.complete(AdminCommandResult.error(AdminCommandResultCode.FAILED,
                             error instanceof IllegalArgumentException

@@ -9,6 +9,7 @@ import com.gatehousemc.application.admin.SetupService;
 import com.gatehousemc.application.admin.AdminCommandParser;
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminResultRenderer;
+import com.gatehousemc.application.admin.RequestAction;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.*;
 import com.gatehousemc.i18n.Messages;
@@ -24,18 +25,22 @@ import com.google.gson.JsonObject;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Telegram Bot API adapter using Java 21 HttpClient and a dedicated long-polling thread. */
 public final class TelegramApprovalInterface implements ApprovalInterface {
     private final ModConfig.Telegram config;
     private final DecisionService decisions;
     private final RequestButtons buttons;
+    private final ModConfig.Buttons look;
     private final AdminCommandService adminCommands;
     private final ExternalCommandRateLimiter commandRateLimiter;
     private volatile ProviderHealth health = ProviderHealth.STOPPED;
@@ -48,6 +53,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     private volatile String lastActionableError = "";
 
     public TelegramApprovalInterface(ModConfig.Telegram config, DecisionService decisions) {
+        this.look = ModConfig.Buttons.DEFAULT;
         this.config = config;
         this.decisions = decisions;
         this.buttons = new RequestButtons(decisions, null, new ConfirmationStore(Instant::now));
@@ -62,20 +68,27 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
 
     TelegramApprovalInterface(ModConfig.Telegram config, DecisionService decisions,
                               TelegramTransport transport, ConfirmationStore confirmations) {
-        this(config, decisions, transport, confirmations, null);
+        this(config, decisions, transport, confirmations, null, ModConfig.Buttons.DEFAULT);
     }
 
     public TelegramApprovalInterface(ModConfig.Telegram config, DecisionService decisions,
                                      TelegramTransport transport, AdminCommandService adminCommands) {
-        this(config, decisions, transport, new ConfirmationStore(Instant::now), adminCommands);
+        this(config, decisions, transport, adminCommands, ModConfig.Buttons.DEFAULT);
+    }
+
+    public TelegramApprovalInterface(ModConfig.Telegram config, DecisionService decisions, TelegramTransport transport,
+                                     AdminCommandService adminCommands, ModConfig.Buttons look) {
+        this(config, decisions, transport, new ConfirmationStore(Instant::now, Duration.ofSeconds(look.confirmSeconds())),
+                adminCommands, look);
     }
 
     private TelegramApprovalInterface(ModConfig.Telegram config, DecisionService decisions,
                                       TelegramTransport transport, ConfirmationStore confirmations,
-                                      AdminCommandService adminCommands) {
+                                      AdminCommandService adminCommands, ModConfig.Buttons look) {
+        this.look = look;
         this.config = config;
         this.decisions = decisions;
-        this.buttons = new RequestButtons(decisions, adminCommands, confirmations);
+        this.buttons = new RequestButtons(decisions, adminCommands, confirmations, look.confirm());
         this.adminCommands = adminCommands;
         this.commandRateLimiter = new ExternalCommandRateLimiter(Instant::now);
         this.api = transport;
@@ -99,8 +112,8 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     public CompletionStage<Void> testDelivery() {
         TelegramTransport current = api;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Telegram is unavailable"));
-        String payload = "{\"chat_id\":\"" + json(config.chatId())
-                + "\",\"text\":\"GatehouseMC provider test: delivery is working.\"}";
+        String payload = "{" + destination()
+                + ",\"text\":\"GatehouseMC provider test: delivery is working.\"}";
         return current.post("sendMessage", payload)
                 .thenRun(() -> { lastSuccessfulOperation = "provider test"; lastActionableError = ""; })
                 .whenComplete((ignored, error) -> {
@@ -178,7 +191,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     public CompletionStage<PublicationRef> publish(RequestView request) {
         TelegramTransport current = api;
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Telegram is stopped"));
-        String payload = "{\"chat_id\":\"" + json(config.chatId()) + "\",\"text\":\"" + json(render(request)) + "\",\"reply_markup\":" + keyboard(request.id(), request.status()) + "}";
+        String payload = "{" + destination() + ",\"text\":\"" + json(render(request)) + "\",\"reply_markup\":" + keyboard(request.id(), request.status()) + "}";
         return current.post("sendMessage", payload).thenApply(body -> {
             JsonObject message = body.getAsJsonObject("result");
             lastSuccessfulOperation = "publish";
@@ -211,6 +224,13 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                         lastActionableError = safeError(error);
                     }
                 });
+    }
+
+    /** The chat, and the topic in it, as the start of a Telegram request. */
+    private String destination() {
+        return "\"chat_id\":\"" + json(config.chatId()) + "\""
+                + (config.topicId() > 0 ? ",\"message_thread_id\":" + config.topicId() : "")
+                + (config.silent() ? ",\"disable_notification\":true" : "");
     }
 
     /** The message is already right, was deleted, or belongs to a chat that is no longer used. */
@@ -292,7 +312,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         ExternalCommandRateLimiter.Decision callbackRate = commandRateLimiter.allow("telegram", userId, true);
         if (!callbackRate.allowed()) {
             api.post("answerCallbackQuery", "{\"callback_query_id\":\"" + json(callbackId)
-                    + "\",\"text\":\"Rate limited; retry shortly.\",\"show_alert\":true}");
+                    + "\",\"text\":\"" + json(rateLimited(callbackRate)) + "\",\"show_alert\":true}");
             return;
         }
         AdminPrincipal principal = new AdminPrincipal("telegram", userId,
@@ -341,7 +361,7 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
         }
         ExternalCommandRateLimiter.Decision commandRate = commandRateLimiter.allow("telegram", userId, isMutating(command));
         if (!commandRate.allowed()) {
-            sendText(chatId, "Rate limited; retry in " + Math.max(1, commandRate.retryAfter().toSeconds()) + "s.");
+            sendText(chatId, rateLimited(commandRate));
             return;
         }
         if (command.kind() == AdminCommand.Kind.SETUP_PROVIDER && !chatId.equals(userId)) {
@@ -353,6 +373,10 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
                 from.has("username") ? from.get("username").getAsString() : userId);
         adminCommands.execute(command, principal)
                 .thenAccept(result -> sendText(chatId, AdminResultRenderer.render(result)));
+    }
+
+    private static String rateLimited(ExternalCommandRateLimiter.Decision rate) {
+        return Messages.get("provider.rate_limited", Math.max(1, rate.retryAfter().toSeconds()));
     }
 
     private static boolean isMutating(AdminCommand command) {
@@ -398,11 +422,13 @@ public final class TelegramApprovalInterface implements ApprovalInterface {
     }
 
     /** The actions that make sense in this state; none while a decision is being applied. */
-    private static String keyboard(UUID requestId, RequestStatus status) {
+    private String keyboard(UUID requestId, RequestStatus status) {
         String rows = switch (status) {
-            case PENDING -> "[" + button("✅", "button.approve", DecisionAction.APPROVE, requestId)
-                    + "," + button("❌", "button.deny", DecisionAction.DENY, requestId)
-                    + "," + button("🚫", "button.block", DecisionAction.BLOCK, requestId) + "]";
+            case PENDING -> "[" + Stream.of(
+                            look.shows(RequestAction.APPROVE) ? button("✅", "button.approve", DecisionAction.APPROVE, requestId) : "",
+                            look.shows(RequestAction.DENY) ? button("❌", "button.deny", DecisionAction.DENY, requestId) : "",
+                            look.shows(RequestAction.BLOCK) ? button("🚫", "button.block", DecisionAction.BLOCK, requestId) : "")
+                    .filter(button -> !button.isEmpty()).collect(Collectors.joining(",")) + "]";
             case APPROVED -> "[" + button("↩", "button.undo", DecisionAction.UNDO, requestId) + "]";
             case DENIED, BLOCKED -> "[" + button("↩", "button.reopen", DecisionAction.UNDO, requestId) + "]";
             case RESOLVING -> "";

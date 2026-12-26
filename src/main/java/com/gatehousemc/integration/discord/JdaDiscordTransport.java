@@ -36,6 +36,7 @@ final class JdaDiscordTransport implements DiscordTransport {
     private final String guildId;
     private final String dmUserId;
     private final ChannelRestFetcher restFetcher;
+    private final DiscordCards cards;
 
     @FunctionalInterface
     interface ChannelRestFetcher {
@@ -43,14 +44,23 @@ final class JdaDiscordTransport implements DiscordTransport {
     }
 
     JdaDiscordTransport(JDA jda, String dmUserId) {
-        this(jda, null, dmUserId, defaultRestFetcher(jda));
+        this(jda, null, dmUserId, defaultRestFetcher(jda), DiscordCards.DEFAULT);
     }
 
     JdaDiscordTransport(JDA jda, String guildId, String dmUserId) {
-        this(jda, guildId, dmUserId, defaultRestFetcher(jda));
+        this(jda, guildId, dmUserId, defaultRestFetcher(jda), DiscordCards.DEFAULT);
+    }
+
+    JdaDiscordTransport(JDA jda, String guildId, String dmUserId, DiscordCards cards) {
+        this(jda, guildId, dmUserId, defaultRestFetcher(jda), cards);
     }
 
     JdaDiscordTransport(JDA jda, String guildId, String dmUserId, ChannelRestFetcher restFetcher) {
+        this(jda, guildId, dmUserId, restFetcher, DiscordCards.DEFAULT);
+    }
+
+    private JdaDiscordTransport(JDA jda, String guildId, String dmUserId, ChannelRestFetcher restFetcher, DiscordCards cards) {
+        this.cards = cards;
         this.jda = jda;
         this.guildId = guildId;
         this.dmUserId = dmUserId;
@@ -70,18 +80,15 @@ final class JdaDiscordTransport implements DiscordTransport {
     @Override
     public CompletableFuture<String> sendMessage(String destination, String text, UUID requestId, RequestStatus status) {
         return resolveChannel(destination).thenCompose(channel -> {
-            var action = channel.sendMessage(text);
-            Button[] buttons = actionButtons(requestId, status);
-            if (buttons.length > 0) action = action.addComponents(ActionRow.of(Arrays.asList(buttons)));
-            return action.submit();
+            return channel.sendMessage(cards.message(cards.ping(status), text, requestId, status)).submit();
         }).thenApply(message -> message.getId());
     }
 
     @Override
     public CompletableFuture<Void> editMessage(String destination, String messageId, String text, UUID requestId, RequestStatus status) {
         return resolveChannel(destination).thenCompose(channel -> {
-            var action = channel.editMessageById(messageId, text);
-            Button[] buttons = DiscordApprovalInterface.cardButtons(requestId, status);
+            var action = cards.fill(channel.editMessageById(messageId, text), text, status);
+            Button[] buttons = cards.cardButtons(requestId, status);
             action = buttons.length > 0
                     ? action.setComponents(ActionRow.of(Arrays.asList(buttons)))
                     : action.setComponents();
@@ -94,12 +101,10 @@ final class JdaDiscordTransport implements DiscordTransport {
     public CompletableFuture<String> sendActionFollowUp(String destination, String referenceMessageId, String text,
                                                         UUID requestId, RequestStatus status) {
         return resolveChannel(destination).thenCompose(channel -> {
-            var action = channel.sendMessage(text);
+            var action = channel.sendMessage(cards.message("", text, requestId, status));
             if (referenceMessageId != null && !referenceMessageId.isBlank()) {
                 action = action.setMessageReference(Long.parseLong(referenceMessageId));
             }
-            Button[] buttons = actionButtons(requestId, status);
-            if (buttons.length > 0) action = action.addComponents(ActionRow.of(Arrays.asList(buttons)));
             return action.submit();
         }).thenApply(message -> message.getId());
     }
@@ -272,10 +277,6 @@ final class JdaDiscordTransport implements DiscordTransport {
             return jda.getGuilds().get(0);
         }
         return null;
-    }
-
-    private static Button[] actionButtons(UUID requestId, RequestStatus status) {
-        return DiscordApprovalInterface.actionButtons(requestId, status);
     }
 
     /** Someone deleted the message. There is nothing left to update. */

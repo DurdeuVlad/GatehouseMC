@@ -1,9 +1,12 @@
 package com.gatehousemc.i18n;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -20,74 +23,43 @@ public final class TranslationBundle {
 
     private TranslationBundle(String language, Map<String, String> entries) {
         this.language = language;
-        this.entries = Map.copyOf(entries);
+        this.entries = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(entries));
     }
 
     String language() { return language; }
+
+    /** Every text in the order of the English file. */
+    Map<String, String> entries() { return entries; }
 
     String get(String key) {
         return entries.getOrDefault(key, key);
     }
 
+    TranslationBundle with(Map<String, String> changes) {
+        Map<String, String> changed = new LinkedHashMap<>(entries);
+        changed.putAll(changes);
+        return new TranslationBundle(language, changed);
+    }
+
+    /** The texts that ship with Gatehouse. A partly translated language shows English for the rest. */
     static TranslationBundle load(String language) {
         Objects.requireNonNull(language, "language");
         String normalized = language.trim().toLowerCase(java.util.Locale.ROOT);
         if (normalized.isEmpty()) normalized = "en_us";
-        try (InputStream stream = TranslationBundle.class.getResourceAsStream(RESOURCE_PREFIX + normalized + RESOURCE_SUFFIX)) {
-            if (stream == null) {
-                if (normalized.equals("en_us")) return new TranslationBundle(normalized, Map.of());
-                return load("en_us");
-            }
-            String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-            Map<String, String> entries = parseJson(json);
-            if (!normalized.equals("en_us")) {
-                // A partly translated language shows English for the rest, never a raw key.
-                Map<String, String> complete = new HashMap<>(load("en_us").entries);
-                complete.putAll(entries);
-                entries = complete;
-            }
-            return new TranslationBundle(normalized, entries);
+        Map<String, String> entries = new LinkedHashMap<>(read("en_us"));
+        if (!normalized.equals("en_us")) entries.putAll(read(normalized));
+        return new TranslationBundle(normalized, entries);
+    }
+
+    private static Map<String, String> read(String language) {
+        try (InputStream stream = TranslationBundle.class.getResourceAsStream(RESOURCE_PREFIX + language + RESOURCE_SUFFIX)) {
+            if (stream == null) return Map.of();
+            Map<String, String> entries = new LinkedHashMap<>();
+            JsonObject json = JsonParser.parseString(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            json.entrySet().forEach(entry -> entries.put(entry.getKey(), entry.getValue().getAsString()));
+            return entries;
         } catch (IOException error) {
-            throw new IllegalStateException("Failed to load language file: " + normalized, error);
+            throw new IllegalStateException("Failed to load language file: " + language, error);
         }
-    }
-
-    private static Map<String, String> parseJson(String json) {
-        Map<String, String> result = new HashMap<>();
-        int i = 0;
-        int len = json.length();
-        while (i < len) {
-            int keyStart = json.indexOf('"', i);
-            if (keyStart < 0) break;
-            int keyEnd = json.indexOf('"', keyStart + 1);
-            if (keyEnd < 0) break;
-            String key = unescape(json.substring(keyStart + 1, keyEnd));
-            int colon = json.indexOf(':', keyEnd);
-            if (colon < 0) break;
-            int valueStart = json.indexOf('"', colon + 1);
-            if (valueStart < 0) break;
-            int valueEnd = findClosingQuote(json, valueStart + 1);
-            if (valueEnd < 0) break;
-            String value = unescape(json.substring(valueStart + 1, valueEnd));
-            result.put(key, value);
-            i = valueEnd + 1;
-        }
-        return result;
-    }
-
-    private static int findClosingQuote(String json, int from) {
-        for (int i = from; i < json.length(); i++) {
-            char c = json.charAt(i);
-            if (c == '\\') { i++; continue; }
-            if (c == '"') return i;
-        }
-        return -1;
-    }
-
-    private static String unescape(String value) {
-        return value.replace("\\n", "\n")
-                .replace("\\\"", "\"")
-                .replace("\\\\", "\\")
-                .replace("\\t", "\t");
     }
 }

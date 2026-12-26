@@ -67,6 +67,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     private final ModConfig.Discord config;
     private final DecisionService decisions;
     private final RequestButtons buttons;
+    private final DiscordCards cards;
     private final AdminCommandService adminCommands;
     private final ExternalCommandRateLimiter commandRateLimiter;
     private volatile ProviderHealth health = ProviderHealth.STOPPED;
@@ -79,6 +80,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     private volatile String lastActionableError = "";
 
     public DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions) {
+        this.cards = new DiscordCards(config, ModConfig.Buttons.DEFAULT);
         this.config = config;
         this.decisions = decisions;
         this.buttons = new RequestButtons(decisions, null, new ConfirmationStore(Instant::now));
@@ -87,8 +89,10 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
     }
 
     /** Production constructor, called reflectively because this class lives in the private library loader. */
-    public DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions, AdminCommandService adminCommands) {
-        this(config, decisions, null, new ConfirmationStore(Instant::now), adminCommands);
+    public DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions, AdminCommandService adminCommands,
+                                    ModConfig.Buttons look) {
+        this(config, decisions, null, new ConfirmationStore(Instant::now, Duration.ofSeconds(look.confirmSeconds())),
+                adminCommands, look);
     }
 
     /** Package-private constructor for fake-transport testing. */
@@ -98,20 +102,21 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
 
     DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions,
                              DiscordTransport transport, ConfirmationStore confirmations) {
-        this(config, decisions, transport, confirmations, null);
+        this(config, decisions, transport, confirmations, null, ModConfig.Buttons.DEFAULT);
     }
 
     public DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions,
                                     DiscordTransport transport, AdminCommandService adminCommands) {
-        this(config, decisions, transport, new ConfirmationStore(Instant::now), adminCommands);
+        this(config, decisions, transport, new ConfirmationStore(Instant::now), adminCommands, ModConfig.Buttons.DEFAULT);
     }
 
     private DiscordApprovalInterface(ModConfig.Discord config, DecisionService decisions,
                                      DiscordTransport transport, ConfirmationStore confirmations,
-                                     AdminCommandService adminCommands) {
+                                     AdminCommandService adminCommands, ModConfig.Buttons look) {
+        this.cards = new DiscordCards(config, look);
         this.config = config;
         this.decisions = decisions;
-        this.buttons = new RequestButtons(decisions, adminCommands, confirmations);
+        this.buttons = new RequestButtons(decisions, adminCommands, confirmations, look.confirm());
         this.adminCommands = adminCommands;
         this.commandRateLimiter = new ExternalCommandRateLimiter(Instant::now);
         this.transport = transport;
@@ -187,7 +192,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         // race that call and shut down the same JDA instance's thread pools from a second thread.
         // Slash commands and buttons need no gateway intents, so JDA does not cache members or messages.
         JDA jda = JDABuilder.createLight(config.token(), List.of()).setEnableShutdownHook(false).addEventListeners(this).build();
-        return new JdaDiscordTransport(jda, config.guildId(), config.dmUserId());
+        return new JdaDiscordTransport(jda, config.guildId(), config.dmUserId(), cards);
     }
 
     /** Returns false when trying again later can help: Discord or the internet connection was down. */
@@ -261,7 +266,10 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         JDA readyJda = event == null ? null : event.getJDA();
         if (readyJda != null) {
             botLink = readyJda.setRequiredScopes("applications.commands")
-                    .getInviteUrl(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_HISTORY);
+                    .getInviteUrl(config.coloredCards()
+                            ? List.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_HISTORY,
+                                    Permission.MESSAGE_EMBED_LINKS)
+                            : List.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_HISTORY));
             registerSlashCommands(readyJda);
         }
         if (needsPairing()) {
@@ -358,7 +366,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         if (current == null) return CompletableFuture.failedFuture(new IllegalStateException("Discord is stopped"));
         return current.editMessage(publication.containerId(), publication.messageId(), plain(render(request)), request.id(), request.status())
                 .thenCompose(ignored -> {
-                    if (!request.status().isTerminal()) return CompletableFuture.completedFuture(null);
+                    if (!request.status().isTerminal() || !config.replyAfterDecision()) return CompletableFuture.completedFuture(null);
                     return current.sendActionFollowUp(publication.containerId(), publication.messageId(),
                                     plain(followUpMessage(request)), request.id(), request.status())
                             .exceptionally(error -> {
@@ -390,7 +398,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         }
         ExternalCommandRateLimiter.Decision rate = commandRateLimiter.allow("discord", event.getUser().getId(), true);
         if (!rate.allowed()) {
-            event.reply("Rate limited; retry in " + Math.max(1, rate.retryAfter().toSeconds()) + "s.").setEphemeral(true).queue();
+            event.reply(Messages.get("provider.rate_limited", Math.max(1, rate.retryAfter().toSeconds()))).setEphemeral(true).queue();
             return;
         }
         event.deferEdit().queue();
@@ -402,11 +410,12 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
             result.card().ifPresent(request -> {
                 // The reply under a decided request holds its undo button, so the request itself needs none.
                 boolean followUp = event.getMessage().getMessageReference() != null;
-                Button[] actions = followUp ? actionButtons(request.id(), request.status()) : cardButtons(request.id(), request.status());
-                event.getHook().editOriginal(plain(render(request)))
+                Button[] actions = followUp ? cards.actionButtons(request.id(), request.status()) : cards.cardButtons(request.id(), request.status());
+                cards.fill(event.getHook().editOriginal(""), plain(render(request)), request.status())
                         .setComponents(actions.length == 0 ? List.of() : List.of(ActionRow.of(Arrays.asList(actions)))).queue();
             });
-            result.prompt().ifPresent(prompt -> event.getHook().editOriginal(plain(prompt.text())).setComponents(ActionRow.of(
+            result.prompt().ifPresent(prompt -> cards.fill(event.getHook().editOriginal(""),
+                    plain(prompt.text()), RequestStatus.PENDING).setComponents(ActionRow.of(
                     Button.danger(CallbackActionParser.formatConfirmToken(prompt.token(), prompt.requestId()), Messages.get("button.confirm")),
                     Button.secondary(CallbackActionParser.formatCancelToken(prompt.token(), prompt.requestId()), Messages.get("button.cancel"))))
                     .queue());
@@ -498,7 +507,7 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
         ExternalCommandRateLimiter.Decision rate = commandRateLimiter.allow("discord", event.getUser().getId(),
                 isMutating((AdminCommand) parsed.value().orElseThrow()));
         if (!rate.allowed()) {
-            event.reply("Rate limited; retry in " + Math.max(1, rate.retryAfter().toSeconds()) + "s.").setEphemeral(true).queue();
+            event.reply(Messages.get("provider.rate_limited", Math.max(1, rate.retryAfter().toSeconds()))).setEphemeral(true).queue();
             return;
         }
         if (adminCommands == null) {
@@ -550,26 +559,6 @@ public final class DiscordApprovalInterface extends ListenerAdapter implements A
 
     private String safeError(Throwable error) {
         return ErrorText.of(error, config.token());
-    }
-
-    /** Buttons rendered on the request card itself: primary actions while pending, none once resolved. */
-    static Button[] cardButtons(UUID requestId, RequestStatus status) {
-        return status == RequestStatus.PENDING ? actionButtons(requestId, status) : new Button[0];
-    }
-
-    /** Actions valid for a request status; also used on the post-resolution follow-up reply. */
-    static Button[] actionButtons(UUID requestId, RequestStatus status) {
-        return switch (status) {
-            case PENDING -> new Button[]{
-                    Button.success(CallbackActionParser.formatPrimary(DecisionAction.APPROVE, requestId), Messages.get("button.approve")),
-                    Button.danger(CallbackActionParser.formatPrimary(DecisionAction.DENY, requestId), Messages.get("button.deny")),
-                    Button.secondary(CallbackActionParser.formatPrimary(DecisionAction.BLOCK, requestId), Messages.get("button.block"))};
-            case APPROVED -> new Button[]{
-                    Button.secondary(CallbackActionParser.formatPrimary(DecisionAction.UNDO, requestId), Messages.get("button.undo"))};
-            case DENIED, BLOCKED -> new Button[]{
-                    Button.secondary(CallbackActionParser.formatPrimary(DecisionAction.UNDO, requestId), Messages.get("button.reopen"))};
-            default -> new Button[0];
-        };
     }
 
     private boolean isDirectMessageMode() { return config.dmUserId() != null && !config.dmUserId().isBlank(); }

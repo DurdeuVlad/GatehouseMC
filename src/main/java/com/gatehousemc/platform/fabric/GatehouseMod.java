@@ -25,6 +25,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandResultCode;
+import com.gatehousemc.application.admin.ReloadResult;
 
 public final class GatehouseMod implements ModInitializer {
     public static final String MOD_ID = "gatehousemc";
@@ -93,7 +94,7 @@ public final class GatehouseMod implements ModInitializer {
         ModConfig config = null;
         try {
             config = ConfigLoader.loadOrDefault(configDir);
-            Messages.load(config.language());
+            Messages.load(configDir, config.language());
             FabricRuntime started = FabricRuntime.start(server, config, configDir);
             started.setReloadHandler(GatehouseMod::reloadAsync);
             synchronized (RUNTIME_LOCK) {
@@ -108,7 +109,7 @@ public final class GatehouseMod implements ModInitializer {
             synchronized (RUNTIME_LOCK) {
                 if (!STOPPING.get() && runtime == null) {
                     LOGGER.error("storage.degraded: GatehouseMC request persistence is unavailable", error);
-                    if (config != null) Messages.load(config.language());
+                    if (config != null) Messages.load(configDir, config.language());
                     runtime = FabricRuntime.degraded(server, config == null ? ModConfig.defaults(configDir) : config);
                 }
             }
@@ -181,7 +182,7 @@ public final class GatehouseMod implements ModInitializer {
                         runtime = started;
                         installed = true;
                     }
-                    Messages.load(next.language());
+                    Messages.load(configDir, next.language());
                     // closeAndAwait(), not close(): this runs on STARTUP_EXECUTOR, off the Minecraft
                     // main thread, so blocking here is fine -- and it matters, because `started`
                     // already opened a new connection to the same database file above. close()'s
@@ -189,12 +190,12 @@ public final class GatehouseMod implements ModInitializer {
                     // overlap run unbounded in the background instead of ending here.
                     current.closeAndAwait();
                     LOGGER.info("GatehouseMC configuration reloaded: {}", next.redactedSummary());
-                    result.complete(AdminCommandResult.success("Gatehouse configuration reloaded."));
+                    result.complete(ReloadResult.done());
                 } catch (Exception | LinkageError error) {
                     // Transactional reload: a failed candidate must never replace a
                     // working runtime with a degraded one.
                     if (started != null && !installed) started.close();
-                    Messages.load(current.config().language());
+                    Messages.load(configDir, current.config().language());
                     LOGGER.error("Config reload failed; keeping the current GatehouseMC runtime", error);
                     result.complete(AdminCommandResult.error(AdminCommandResultCode.FAILED,
                             error instanceof IllegalArgumentException

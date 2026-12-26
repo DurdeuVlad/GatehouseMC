@@ -45,7 +45,10 @@ final class NeoForgeStaff {
 
     /** The highest access this command source has, or null for none. */
     static AdminCapability capability(CommandSourceStack source) {
-        if (source.getEntity() instanceof ServerPlayer player) return capability(player);
+        return source.getEntity() instanceof ServerPlayer player ? capability(player) : capabilityByLevel(source);
+    }
+
+    private static AdminCapability capabilityByLevel(CommandSourceStack source) {
         ModConfig.Minecraft levels = levels();
         if (source.hasPermission(levels.managePermissionLevel())) return AdminCapability.MANAGE;
         if (source.hasPermission(levels.decisionPermissionLevel())) return AdminCapability.DECIDE;
@@ -53,9 +56,24 @@ final class NeoForgeStaff {
     }
 
     static AdminCapability capability(ServerPlayer player) {
+        if (isJoining(player)) return capabilityByLevel(player.createCommandSourceStack());
         if (PermissionAPI.getPermission(player, MANAGE)) return AdminCapability.MANAGE;
         if (PermissionAPI.getPermission(player, DECIDE)) return AdminCapability.DECIDE;
         return PermissionAPI.getPermission(player, VIEW) ? AdminCapability.VIEW : null;
+    }
+
+    /**
+     * True while the server builds the first command list of a player. Permission mods do not know the
+     * player yet: LuckPerms for NeoForge 1.21.1 throws, and the player could not join.
+     */
+    private static boolean isJoining(ServerPlayer player) {
+        return player.level().getServer().getPlayerList().getPlayer(player.getUUID()) == null;
+    }
+
+    /** The first command list only knew operator levels. Sends it again when the permission mod says something else. */
+    static void refreshCommands(ServerPlayer player) {
+        boolean shown = capabilityByLevel(player.createCommandSourceStack()) != null;
+        if (shown != (capability(player) != null)) player.level().getServer().getCommands().sendCommands(player);
     }
 
     static AdminPrincipal principal(CommandSourceStack source, AdminCapability capability) {
@@ -64,8 +82,8 @@ final class NeoForgeStaff {
     }
 
     /** Called from the persistence worker, so it hops to the server thread before touching players. */
-    static void announce(MinecraftServer server, WhitelistRequest request) {
-        ChatText chat = StaffChat.newRequest(request);
+    static void announce(MinecraftServer server, WhitelistRequest request, ModConfig.Buttons buttons) {
+        ChatText chat = StaffChat.newRequest(request, buttons);
         server.execute(() -> {
             Component message = NeoForgeChat.component(chat);
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -76,7 +94,8 @@ final class NeoForgeStaff {
 
     static void remind(ServerPlayer player, NeoForgeRuntime runtime) {
         int waiting = runtime.waitingRequests();
-        if (waiting > 0 && runtime.config().minecraft().notifyStaff() && canDecide(player)) {
+        if (waiting > 0 && runtime.config().minecraft().notifyStaff()
+                && runtime.config().minecraft().remindStaffOnJoin() && canDecide(player)) {
             player.sendSystemMessage(NeoForgeChat.component(StaffChat.waiting(waiting)));
         }
     }

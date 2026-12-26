@@ -594,7 +594,14 @@ Requirements:
 - unresolved `${ENV_VAR}` secrets fail provider startup, not the whole Minecraft server;
 - expanded secret values are never written back to disk;
 - `/gatehouse reload` may reload non-structural provider/config values; database path changes may require restart;
-- config status logs redact secrets.
+- config status logs redact secrets;
+- every setting is in `Settings` with a default, limits and an explanation, and in the README;
+- `/gatehouse config list|get|set|reset|add|remove` needs `gatehousemc.manage`, is refused for Discord and Telegram actors, and never shows or takes a token;
+- an invalid change leaves the file as it was;
+- a new setting's default keeps the behaviour of existing servers;
+- a server may replace any text in `lang/<language>.json`; a mistake there never stops the mod.
+
+The shape above is the first draft. The current settings are in the README under "All settings".
 
 Discord may use either a guild text channel (`guildId` + `channelId`) or a
 private destination (`dmUserId`). Exactly one destination must be configured.

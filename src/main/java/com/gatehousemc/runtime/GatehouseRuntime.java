@@ -7,6 +7,7 @@ import com.gatehousemc.application.ApprovalInterfaceRouter;
 import com.gatehousemc.application.DecisionService;
 import com.gatehousemc.application.OutboxWorker;
 import com.gatehousemc.application.GatehouseStatusService;
+import com.gatehousemc.application.NameList;
 import com.gatehousemc.application.SetupSessionStore;
 import com.gatehousemc.application.RequestAdmissionCache;
 import com.gatehousemc.application.WhitelistRequestService;
@@ -15,6 +16,7 @@ import com.gatehousemc.application.admin.AdminCapability;
 import com.gatehousemc.application.admin.AdminCommandService;
 import com.gatehousemc.application.admin.DefaultRequestResolver;
 import com.gatehousemc.application.admin.ProviderPrincipalRegistry;
+import com.gatehousemc.application.admin.SettingsService;
 import com.gatehousemc.application.admin.SetupService;
 import com.gatehousemc.application.admin.ProviderRuntimeControl;
 import com.gatehousemc.config.ModConfig;
@@ -78,6 +80,7 @@ public final class GatehouseRuntime implements AutoCloseable {
     private final boolean degraded;
     private final ProviderRuntimeControl providerControl;
     private final ActiveRequestCounter activeRequests;
+    private final NameList ignoredNames;
 
     private GatehouseRuntime(ModConfig config, RequestAdmissionCache cache,
                              WorkflowRepository repository, WhitelistRequestService requests,
@@ -102,6 +105,7 @@ public final class GatehouseRuntime implements AutoCloseable {
         this.degraded = degraded;
         this.providerControl = providerControl;
         this.activeRequests = activeRequests;
+        this.ignoredNames = new NameList(config.requests().ignoredNames());
     }
 
     public static GatehouseRuntime start(ModConfig config, VanillaWhitelistPort whitelist)
@@ -125,7 +129,8 @@ public final class GatehouseRuntime implements AutoCloseable {
             repository = new SqliteWorkflowRepository(database);
             ClockPort clock = Instant::now;
             SetupSessionStore setupSessions = new SetupSessionStore(clock, new java.security.SecureRandom(),
-                    new com.gatehousemc.persistence.sqlite.SqliteSetupSessionPersistence(database));
+                    new com.gatehousemc.persistence.sqlite.SqliteSetupSessionPersistence(database),
+                    Duration.ofMinutes(config.setup().codeMinutes()));
             RequestAdmissionCache cache = new RequestAdmissionCache(clock);
             Duration denialCooldown = Duration.ofMinutes(config.requests().denialCooldownMinutes());
             WhitelistRequestService requests = new WhitelistRequestService(repository, clock, denialCooldown, cache,
@@ -160,7 +165,9 @@ public final class GatehouseRuntime implements AutoCloseable {
             });
             AdminCommandService adminCommands = new AdminCommandService(repository, decisions,
                     new DefaultRequestResolver(repository), authorization, principalRegistry,
-                    new SetupService(config, setupSessions, principalRegistry, configWriter, configFile), providerControl);
+                    new SetupService(config, setupSessions, principalRegistry, configWriter, configFile), providerControl,
+                    new SettingsService(configFile, configWriter, config.minecraft().configCommand()),
+                    config.minecraft().requestsPerPage());
             requests.hydrateCache();
             decisions.recoverInterruptedApprovals().toCompletableFuture().join();
             createProviders(config, decisions, adminCommands, providers);
@@ -168,13 +175,15 @@ public final class GatehouseRuntime implements AutoCloseable {
             providerControl.setStatus(statusService::snapshot);
             ApprovalInterfaceRouter router = new ApprovalInterfaceRouter(providers, config.routing().mode());
             outbox = new OutboxWorker(repository, router, clock,
-                    Duration.ofSeconds(config.requests().providerRefreshSeconds()));
+                    Duration.ofSeconds(config.requests().providerRefreshSeconds()),
+                    Duration.ofDays(config.database().keepSentMessagesDays()),
+                    Duration.ofDays(config.database().keepJoinAttemptsDays()));
             providers.forEach(ApprovalInterface::start);
             // Requests made while no provider was set up still need their Discord or Telegram message.
             if (router.hasConfiguredProvider()) repository.requeueUnpublished(clock.now());
             worker.start();
             outbox.start();
-            Messages.load(config.language());
+            Messages.load(configFile.toAbsolutePath().normalize().getParent(), config.language());
             return new GatehouseRuntime(config, cache, repository, requests, decisions, adminCommands, worker, statusService,
                     decisionExecutor, commandExecutor, providers, outbox, false, providerControl,
                     activeRequests);
@@ -197,10 +206,11 @@ public final class GatehouseRuntime implements AutoCloseable {
                                         List<ApprovalInterface> providers) {
         for (String provider : config.routing().providers()) {
             if (provider.equalsIgnoreCase("discord")) {
-                providers.add(createDiscord(config.discord(), decisions, adminCommands));
+                providers.add(createDiscord(config, decisions, adminCommands));
             }
             if (provider.equalsIgnoreCase("telegram")) {
-                providers.add(new TelegramApprovalInterface(config.telegram(), decisions, null, adminCommands));
+                providers.add(new TelegramApprovalInterface(config.telegram(), decisions, null, adminCommands,
+                        config.buttons()));
             }
         }
     }
@@ -209,15 +219,16 @@ public final class GatehouseRuntime implements AutoCloseable {
      * The Discord adapter subclasses JDA types, so it lives in the private library class loader.
      * With Discord switched off, none of JDA is loaded at all.
      */
-    private static ApprovalInterface createDiscord(ModConfig.Discord discord, DecisionService decisions,
+    private static ApprovalInterface createDiscord(ModConfig config, DecisionService decisions,
                                                    AdminCommandService adminCommands) {
-        if (!discord.enabled()) {
+        if (!config.discord().enabled()) {
             return new InactiveProvider("discord", ProviderHealth.DISABLED, "provider is intentionally disabled");
         }
         try {
             return (ApprovalInterface) Class.forName(DISCORD_ADAPTER, true, PrivateLibraries.loader())
-                    .getConstructor(ModConfig.Discord.class, DecisionService.class, AdminCommandService.class)
-                    .newInstance(discord, decisions, adminCommands);
+                    .getConstructor(ModConfig.Discord.class, DecisionService.class, AdminCommandService.class,
+                            ModConfig.Buttons.class)
+                    .newInstance(config.discord(), decisions, adminCommands, config.buttons());
         } catch (IOException | ReflectiveOperationException | LinkageError error) {
             // Discord is optional. The whitelist workflow must keep running without it.
             LOGGER.error("discord.start_failed: the Discord libraries could not be loaded", error);
@@ -252,38 +263,45 @@ public final class GatehouseRuntime implements AutoCloseable {
 
     public AdmissionResponse onWhitelistDenied(PlayerIdentity identity) {
         if (degraded || requests == null || worker == null) {
-            return new AdmissionResponse(AdmissionState.Kind.DEGRADED, Messages.get("reject.unavailable"));
+            return new AdmissionResponse(AdmissionState.Kind.DEGRADED, Messages.colored("reject.unavailable"));
+        }
+        String name = identity.exactUsername();
+        if (ignoredNames.contains(name)) {
+            return new AdmissionResponse(AdmissionState.Kind.UNKNOWN, Messages.colored("reject.not_whitelisted"));
         }
         AdmissionState known = cache.get(identity.normalizedUsername());
+        if (known.kind() == AdmissionState.Kind.UNKNOWN && !config.requests().acceptNew()) {
+            return new AdmissionResponse(known.kind(), withSupport("reject.closed", name));
+        }
         AdmissionWorker.OfferResult offered = worker.offer(identity, known.kind());
         if (offered.status() == AdmissionWorker.OfferStatus.DEGRADED) {
-            return new AdmissionResponse(AdmissionState.Kind.DEGRADED, withSupport(Messages.get("reject.unavailable")));
+            return new AdmissionResponse(AdmissionState.Kind.DEGRADED, withSupport("reject.unavailable"));
         }
         if (offered.status() == AdmissionWorker.OfferStatus.THROTTLED) {
-            return new AdmissionResponse(AdmissionState.Kind.UNKNOWN, withSupport(Messages.get("reject.throttled")));
+            return new AdmissionResponse(AdmissionState.Kind.UNKNOWN, withSupport("reject.throttled"));
         }
         if (offered.status() == AdmissionWorker.OfferStatus.CAPACITY) {
-            return new AdmissionResponse(AdmissionState.Kind.UNKNOWN, withSupport(Messages.get("reject.capacity")));
+            return new AdmissionResponse(AdmissionState.Kind.UNKNOWN, withSupport("reject.capacity"));
         }
-        return switch (known.kind()) {
-            case BLOCKED -> new AdmissionResponse(known.kind(), withSupport(Messages.get("reject.blocked", identity.exactUsername())));
-            case DENIED -> new AdmissionResponse(known.kind(), withSupport(Messages.get("reject.denied", remaining(known.until()))));
-            case PENDING -> new AdmissionResponse(known.kind(), Messages.get("reject.pending", identity.exactUsername()));
-            case UNKNOWN -> new AdmissionResponse(known.kind(), Messages.get("reject.unknown", identity.exactUsername()));
-            case DEGRADED -> new AdmissionResponse(known.kind(), withSupport(Messages.get("reject.unavailable")));
-        };
+        return new AdmissionResponse(known.kind(), switch (known.kind()) {
+            case BLOCKED -> withSupport("reject.blocked", name);
+            case DENIED -> withSupport("reject.denied", remaining(known.until()), name);
+            case PENDING -> Messages.colored("reject.pending", name);
+            case UNKNOWN -> Messages.colored("reject.unknown", name);
+            case DEGRADED -> withSupport("reject.unavailable");
+        });
     }
 
-    private String withSupport(String message) {
+    private String withSupport(String key, Object... args) {
+        String message = Messages.colored(key, args);
         String support = config.requests().supportMessage();
-        return support.isBlank() ? message : message + "\n" + support;
+        return support.isBlank() ? message : message + "\n" + Messages.withColors(support);
     }
 
     private static String remaining(Instant until) {
         long seconds = Math.max(0, Duration.between(Instant.now(), until).getSeconds());
         long minutes = Math.max(1, (seconds + 59) / 60);
-        if (minutes >= 60) return (minutes / 60) + "h " + (minutes % 60) + "m";
-        return minutes + "m";
+        return minutes >= 60 ? Messages.get("time.hours", minutes / 60, minutes % 60) : Messages.get("time.minutes", minutes);
     }
 
     public DecisionService decisions() { return decisions; }

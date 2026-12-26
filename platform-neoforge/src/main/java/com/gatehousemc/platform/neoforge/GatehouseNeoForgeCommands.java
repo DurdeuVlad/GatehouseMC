@@ -6,7 +6,9 @@ import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.admin.AdminCommandParser;
 import com.gatehousemc.application.admin.AdminResultRenderer;
 import com.gatehousemc.application.admin.RequestReference;
+import com.gatehousemc.application.admin.SettingsService;
 import com.gatehousemc.application.chat.StaffChat;
+import com.gatehousemc.config.Settings;
 import com.gatehousemc.domain.DecisionAction;
 import com.gatehousemc.domain.RequestStatus;
 import com.gatehousemc.i18n.Messages;
@@ -75,6 +77,7 @@ public final class GatehouseNeoForgeCommands {
                 .then(Commands.literal("reload").executes(context -> executeText(context, supplier, "reload")))
                 .then(providerCommands(supplier))
                 .then(setupCommands(supplier))
+                .then(configCommands(supplier))
                 .then(adminCommands(supplier));
     }
 
@@ -157,6 +160,56 @@ public final class GatehouseNeoForgeCommands {
             Supplier<NeoForgeRuntime> supplier, RequestStatus... statuses) {
         return Commands.argument("request", StringArgumentType.string())
                 .suggests((context, builder) -> suggestNames(builder, supplier, statuses));
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> configCommands(
+            Supplier<NeoForgeRuntime> supplier) {
+        return Commands.literal("config")
+                .executes(context -> config(context, supplier, AdminCommand.Kind.CONFIG_LIST))
+                .then(Commands.literal("list")
+                        .executes(context -> config(context, supplier, AdminCommand.Kind.CONFIG_LIST))
+                        .then(Commands.argument("setting", StringArgumentType.word())
+                                .suggests((context, builder) -> {
+                                    builder.suggest("text");
+                                    return SharedSuggestionProvider.suggest(Settings.sections(), builder);
+                                })
+                                .executes(context -> config(context, supplier, AdminCommand.Kind.CONFIG_LIST))))
+                .then(Commands.literal("get").then(setting(AdminCommand.Kind.CONFIG_GET, supplier)))
+                .then(Commands.literal("reset").then(setting(AdminCommand.Kind.CONFIG_RESET, supplier)))
+                .then(Commands.literal("set").then(settingWithValue(AdminCommand.Kind.CONFIG_SET, supplier)))
+                .then(Commands.literal("add").then(settingWithValue(AdminCommand.Kind.CONFIG_ADD, supplier)))
+                .then(Commands.literal("remove").then(settingWithValue(AdminCommand.Kind.CONFIG_REMOVE, supplier)));
+    }
+
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> setting(
+            AdminCommand.Kind kind, Supplier<NeoForgeRuntime> supplier) {
+        return Commands.argument("setting", StringArgumentType.word())
+                .suggests((context, builder) -> SharedSuggestionProvider.suggest(SettingsService.keys(kind), builder))
+                .executes(context -> config(context, supplier, kind));
+    }
+
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> settingWithValue(
+            AdminCommand.Kind kind, Supplier<NeoForgeRuntime> supplier) {
+        return setting(kind, supplier).then(Commands.argument("value", StringArgumentType.greedyString())
+                .suggests((context, builder) -> {
+                    NeoForgeRuntime runtime = supplier.get();
+                    return SharedSuggestionProvider.suggest(SettingsService.suggestions(
+                            runtime == null ? null : runtime.config(), kind, context.getArgument("setting", String.class)), builder);
+                })
+                .executes(context -> config(context, supplier, kind)));
+    }
+
+    private static int config(CommandContext<CommandSourceStack> context, Supplier<NeoForgeRuntime> supplier,
+                              AdminCommand.Kind kind) {
+        return execute(context, supplier, AdminCommand.config(kind, optional(context, "setting"), optional(context, "value")));
+    }
+
+    private static String optional(CommandContext<CommandSourceStack> context, String argument) {
+        try {
+            return context.getArgument(argument, String.class);
+        } catch (IllegalArgumentException missing) {
+            return null;
+        }
     }
 
     private static CompletableFuture<Suggestions> suggestNames(SuggestionsBuilder builder, Supplier<NeoForgeRuntime> supplier,
@@ -243,7 +296,7 @@ public final class GatehouseNeoForgeCommands {
         CompletableFuture<Void> answered = outcome.handle((result, error) -> CompletableFuture.runAsync(() -> {
                     if (error != null) source.sendFailure(Component.literal(Messages.get("command.decision_failed", safeMessage(error))));
                     else if (result.succeeded()) source.sendSuccess(() -> toPlayer
-                            ? NeoForgeChat.component(StaffChat.result(result, capability))
+                            ? NeoForgeChat.component(StaffChat.result(result, capability, runtime.config().buttons()))
                             : Component.literal(AdminResultRenderer.render(result)), false);
                     else source.sendFailure(Component.literal(result.message()));
                 }, source.getServer())).thenCompose(Function.identity()).toCompletableFuture();

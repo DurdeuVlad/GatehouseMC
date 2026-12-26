@@ -15,5 +15,6 @@
   "button.view": "查看",
   "staff.new_request": "{0} 想加入服务器。",
   "staff.waiting_one": "有 1 个白名单申请等待处理。",
-  "staff.waiting": "有 {0} 个白名单申请等待处理。"
+  "staff.waiting": "有 {0} 个白名单申请等待处理。",
+  "reject.closed": "本服务器目前不接受白名单申请，请稍后再试。"
 }
