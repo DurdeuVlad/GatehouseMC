@@ -20,9 +20,9 @@ GatehouseMC is an operational workflow layer around Minecraft's native whitelist
 
 ## Requirements
 
-- Minecraft Java Edition 1.21.1
+- Minecraft Java Edition 1.18.2
 - Fabric Loader 0.19.5 and a compatible Fabric API
-- Java 21
+- Java 17 or newer
 - `online-mode=false` and `white-list=true` for the supported offline-mode workflow
 
 ## Downloads & Distribution
@@ -44,7 +44,7 @@ On Windows PowerShell:
 .\gradlew.ps1 clean test build
 ```
 
-The production artifact is written to `build/libs/gatehousemc-1.0.0.jar`. The build nests SQLite and JDA so the jar can be installed on a clean Fabric server without external dependency mods.
+The production artifact is written to `build/libs/gatehousemc-1.0.3.jar`. The build nests SQLite and JDA so the jar can be installed on a clean Fabric server without external dependency mods.
 
 ## Real-server smoke test
 
@@ -65,7 +65,7 @@ clean standalone server and restart/outage scenarios, is documented in
 
 ## Install and configure
 
-Put `gatehousemc-1.0.0.jar` in the server's `mods/` directory and start the server once. GatehouseMC creates:
+Put `gatehousemc-1.0.3.jar` in the server's `mods/` directory and start the server once. GatehouseMC creates:
 
 ```text
 config/gatehousemc/config.json
