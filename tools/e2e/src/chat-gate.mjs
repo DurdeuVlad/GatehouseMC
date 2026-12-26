@@ -145,6 +145,16 @@ async function pressBoth(user, name, label) {
 }
 const healthy = () => until(() => discord.online() && telegram.waiting && rcon('gatehouse status').then((status) => /Discord: working/.test(status) && /Telegram: working/.test(status), () => false), 40000)
 
+/** A new setting reconnects both chats a moment after the command has answered. */
+async function set(name, value) {
+  const connections = discord.identifies
+  await rcon(`gatehouse config set ${name} ${value}`)
+  await until(() => discord.identifies > connections)
+  await healthy()
+}
+/** The note under a card can arrive after the card itself has changed. */
+const replied = async (interaction) => { await settled(interaction); await until(() => said(interaction) !== '') }
+
 const scenarios = {
   async pairing() {
     const status = await rcon('gatehouse status')
@@ -157,10 +167,10 @@ const scenarios = {
       && permissions === (DiscordPermissions.VIEW_CHANNEL | DiscordPermissions.SEND_MESSAGES | DiscordPermissions.READ_HISTORY), text)
     check('the slash command is registered', discord.commands.some((candidate) => candidate.name === 'gatehouse'), discord.commands)
     const wrong = await discord.slash(stranger, discord.channel, ['setup', 'bind'], { code: 'WRONG-CODE' })
-    await settled(wrong)
+    await replied(wrong)
     check('a wrong code connects nobody', /not valid/.test(said(wrong)) && config().discord.channelId === '', said(wrong))
     const early = await discord.slash(stranger, discord.channel, ['requests'])
-    await settled(early)
+    await replied(early)
     check('a stranger gets no answer with data', !/waiting/i.test(said(early)) && said(early) !== '', said(early))
     const bind = await discord.slash(owner, discord.channel, ['setup', 'bind'], { code })
     await settled(bind)
@@ -168,7 +178,7 @@ const scenarios = {
     check('the answer reaches the person before the reconnect', /^Done/.test(said(bind)), said(bind))
     await until(() => discord.identifies >= 2 && discord.online(), 30000)
     const again = await discord.slash(stranger, discord.otherChannel, ['setup', 'bind'], { code })
-    await settled(again)
+    await replied(again)
     check('the code works once', /not valid/.test(said(again)) && config().discord.channelId === discord.channel.id, said(again))
 
     const link = /https:\/\/t\.me\/(\S+)\?start=(\S+)/.exec(await rcon('gatehouse setup telegram'))
@@ -193,12 +203,12 @@ const scenarios = {
     check('the request has three buttons', labels(card('Alice')).join() === 'Approve,Deny,Block' && tlabels(tcard('Alice')).length === 3, card('Alice'))
     const first = structuredClone(card('Alice'))
     const outsider = await discord.press(stranger, card('Alice'), 'Approve')
-    await settled(outsider)
+    await replied(outsider)
     check('a stranger cannot press', outsider.answers.length === 1 && labels(card('Alice')).includes('Approve'), said(outsider))
     await settled(await discord.press(owner, card('Alice'), 'Approve'))
     check('the first press asks again', labels(card('Alice')).join() === 'Confirm,Cancel' && !whitelisted('Alice'), card('Alice'))
     const other = await discord.press(helper, card('Alice'), 'Confirm')
-    await settled(other)
+    await replied(other)
     check('someone else cannot confirm', said(other) !== '' && !whitelisted('Alice'), said(other))
     const confirm = structuredClone(card('Alice'))
     const presses = await Promise.all([1, 2, 3].map(() => discord.press(owner, confirm, 'Confirm')))
@@ -209,7 +219,7 @@ const scenarios = {
     check('three fast presses count once', await until(() => followUps('Alice').length === 1) && (await sleep(1500), followUps('Alice').length === 1), followUps('Alice'))
     check('the other chat shows the decision too', await until(() => /Approved/i.test(tcard('Alice')?.text)), tcard('Alice'))
     const late = await discord.press(helper, first, 'Deny')
-    await settled(late)
+    await replied(late)
     check('a button from an old view changes nothing', whitelisted('Alice') && said(late) !== '', said(late))
     const undo = telegram.press(boss, tcard('Alice'), 'Undo')
     await until(() => undo.answered)
@@ -238,7 +248,7 @@ const scenarios = {
     await until(() => telegram.press(boss, tcard('Dan'), 'Deny').answered || tlabels(tcard('Dan')).some((label) => label.includes('Confirm')))
     telegram.press(boss, tcard('Dan'), 'Confirm')
     const race = await discord.press(owner, card('Dan'), 'Confirm')
-    await settled(race)
+    await replied(race)
     const verdict = await until(() => /Approved|Denied/i.exec(card('Dan')?.content)?.[0])
     check('of two opposite decisions one counts, and both chats agree', verdict && await until(() => new RegExp(verdict, 'i').test(tcard('Dan')?.text))
       && whitelisted('Dan') === /approved/i.test(verdict), { discord: card('Dan'), telegram: tcard('Dan') })
@@ -247,7 +257,7 @@ const scenarios = {
       if (!await until(() => strange.answered, 4000)) check(`a strange button value is answered: ${data}`, false, data)
     }
     const strange = await discord.press(owner, card('Bob'), 'wr:a:not-a-uuid')
-    await settled(strange)
+    await replied(strange)
     check('strange button values are answered', said(strange) !== '', said(strange))
   },
 
@@ -277,7 +287,7 @@ const scenarios = {
     await startServer()
     check('both chats connect again after a restart', await healthy(), await rcon('gatehouse status'))
     const old = await discord.press(owner, card('Erin'), 'Confirm')
-    await settled(old)
+    await replied(old)
     check('a question from before the restart is asked again', !whitelisted('Erin') && labels(card('Erin')).includes('Approve') && said(old) !== '', { card: card('Erin'), said: said(old) })
     await settled(await pressBoth(owner, 'Erin', 'Approve'))
     check('buttons from before the restart work', await until(() => whitelisted('Erin')), card('Erin'))
@@ -364,9 +374,9 @@ const scenarios = {
   },
 
   async long() {
-    await rcon('gatehouse config set minecraft.requestsPerPage 25')
-    await rcon('gatehouse config set requests.newRequestRatePerMinute 600')
-    await rcon('gatehouse config set requests.newRequestBurst 100')
+    await set('minecraft.requestsPerPage', '25')
+    await set('requests.newRequestRatePerMinute', '600')
+    await set('requests.newRequestBurst', '100')
     await healthy()
     const names = Array.from({ length: 14 }, (_, index) => `LongPlayerName${index + 10}`)
     await Promise.all(names.map(join))
@@ -404,7 +414,7 @@ const scenarios = {
     discord.setPermissions(DiscordPermissions.VIEW_CHANNEL | DiscordPermissions.SEND_MESSAGES | DiscordPermissions.READ_HISTORY)
     telegram.blocked = false
     check('the request arrives when the rights are back', await both('Kim', 60000), { discord: Boolean(card('Kim')), telegram: Boolean(tcard('Kim')) })
-    await rcon('gatehouse config set discord.coloredCards true')
+    await set('discord.coloredCards', 'true')
     await healthy()
     await join('Lena')
     const colored = await until(() => discord.inChannel().find((message) => JSON.stringify(message.embeds).includes('Lena')))
