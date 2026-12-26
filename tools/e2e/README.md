@@ -27,3 +27,9 @@ Supported environment variables are `MC_HOST`, `MC_PORT`, `MC_USERNAME`, and
 The full release gate still requires a disposable clean server process and
 the scenario matrix in `docs/TESTING.md`; this script is the reusable client
 driver used by that gate.
+
+`start-server.sh JAR DIRECTORY true|false` installs a Fabric server for the
+Minecraft version of this branch, starts it with the jar, and lets a player ask,
+get approved and join. The last word switches Discord on, with a token that does
+not work, to prove that every library is in the jar. Set `JAVA_HOME` to the Java
+version in `gradle.properties`. CI runs both on every push.
