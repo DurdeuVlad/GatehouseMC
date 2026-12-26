@@ -1,24 +1,30 @@
 package com.gatehousemc.integration.telegram;
 
+import com.gatehousemc.port.RetryLaterException;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSession;
 import java.net.Authenticator;
 import java.net.CookieHandler;
 import java.net.ProxySelector;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,8 +46,59 @@ class TelegramApiClientTest {
         assertTrue(closed.getCause() instanceof IllegalStateException);
     }
 
+    @Test
+    void everyRequestHasATimeLimitLongerThanTheWaitForNews() {
+        BlockingHttpClient httpClient = new BlockingHttpClient();
+        new TelegramApiClient("token", httpClient).post("getUpdates", "{}");
+
+        assertTrue(httpClient.last.timeout().orElseThrow().toSeconds() > 20);
+    }
+
+    @Test
+    void rateLimitSaysHowLongToWait() {
+        BlockingHttpClient httpClient = new BlockingHttpClient();
+        CompletableFuture<JsonObject> response = new TelegramApiClient("token", httpClient).post("sendMessage", "{}");
+        httpClient.pending.complete(new Answer(429, "{\"ok\":false,\"error_code\":429,"
+                + "\"description\":\"Too Many Requests: retry after 35\",\"parameters\":{\"retry_after\":35}}"));
+
+        CompletionException error = assertThrows(CompletionException.class, response::join);
+        assertEquals(Duration.ofSeconds(35), RetryLaterException.waitIn(error));
+        assertEquals("Telegram HTTP 429: Too Many Requests: retry after 35", error.getCause().getMessage());
+    }
+
+    @Test
+    void otherErrorsAskForNoWait() {
+        BlockingHttpClient httpClient = new BlockingHttpClient();
+        CompletableFuture<JsonObject> response = new TelegramApiClient("token", httpClient).post("sendMessage", "{}");
+        httpClient.pending.complete(new Answer(502, "<html>Bad Gateway</html>"));
+
+        CompletionException error = assertThrows(CompletionException.class, response::join);
+        assertEquals(Duration.ZERO, RetryLaterException.waitIn(error));
+    }
+
+    private record Answer(int statusCode, String body) implements HttpResponse<String> {
+        @Override
+        public HttpRequest request() { return null; }
+
+        @Override
+        public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
+
+        @Override
+        public HttpHeaders headers() { return HttpHeaders.of(Map.of(), (name, value) -> true); }
+
+        @Override
+        public Optional<SSLSession> sslSession() { return Optional.empty(); }
+
+        @Override
+        public URI uri() { return null; }
+
+        @Override
+        public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+    }
+
     private static final class BlockingHttpClient extends HttpClient {
         private final CompletableFuture<HttpResponse<String>> pending = new CompletableFuture<>();
+        private HttpRequest last;
 
         @Override
         public Optional<CookieHandler> cookieHandler() { return Optional.empty(); }
@@ -79,6 +136,7 @@ class TelegramApiClientTest {
         @Override
         public <T> CompletableFuture<HttpResponse<T>> sendAsync(
                 HttpRequest request, HttpResponse.BodyHandler<T> responseBodyHandler) {
+            last = request;
             return (CompletableFuture<HttpResponse<T>>) (CompletableFuture<?>) pending;
         }
 

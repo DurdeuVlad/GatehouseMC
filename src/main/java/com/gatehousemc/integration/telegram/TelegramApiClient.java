@@ -1,5 +1,6 @@
 package com.gatehousemc.integration.telegram;
 
+import com.gatehousemc.port.RetryLaterException;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -8,11 +9,18 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 
 final class TelegramApiClient implements TelegramTransport {
+    /**
+     * How long Telegram may take to answer. getUpdates waits 20 seconds for news by itself. Without a limit,
+     * a connection that dies without a word, as after a router restart, would leave the bot waiting forever.
+     */
+    private static final Duration ANSWER_TIME = Duration.ofSeconds(30);
+
     private final String baseUrl;
     private final HttpClient client;
     private final Set<CompletableFuture<?>> requests = ConcurrentHashMap.newKeySet();
@@ -20,7 +28,7 @@ final class TelegramApiClient implements TelegramTransport {
     private boolean closed;
 
     TelegramApiClient(String token) {
-        this(token, HttpClient.newHttpClient());
+        this(token, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
     }
 
     TelegramApiClient(String token, HttpClient client) {
@@ -30,6 +38,7 @@ final class TelegramApiClient implements TelegramTransport {
 
     public CompletableFuture<JsonObject> post(String method, String payload) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + method))
+                .timeout(ANSWER_TIME)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
                 .build();
@@ -43,7 +52,9 @@ final class TelegramApiClient implements TelegramTransport {
         return rawResponse
                 .thenApply(response -> {
                     if (response.statusCode() / 100 != 2) {
-                        throw new IllegalStateException("Telegram HTTP " + response.statusCode() + reason(response.body()));
+                        String message = "Telegram HTTP " + response.statusCode() + reason(response.body());
+                        if (response.statusCode() == 429) throw new RetryLaterException(message, retryAfter(response.body()));
+                        throw new IllegalStateException(message);
                     }
                     JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
                     if (!body.get("ok").getAsBoolean()) throw new IllegalStateException("Telegram API rejected request");
@@ -57,6 +68,15 @@ final class TelegramApiClient implements TelegramTransport {
             return ": " + JsonParser.parseString(body).getAsJsonObject().get("description").getAsString();
         } catch (RuntimeException notTelegram) {
             return "";
+        }
+    }
+
+    private static Duration retryAfter(String body) {
+        try {
+            return Duration.ofSeconds(JsonParser.parseString(body).getAsJsonObject()
+                    .getAsJsonObject("parameters").get("retry_after").getAsLong());
+        } catch (RuntimeException notTold) {
+            return Duration.ZERO;
         }
     }
 

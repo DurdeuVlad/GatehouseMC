@@ -2,6 +2,26 @@
 
 All notable changes to **GatehouseMC** will be documented in this file.
 
+## 1.6.1: Telegram and Discord recover better
+
+- The Telegram bot notices a connection that died without a word, as after a router restart. Before, it stayed deaf until the next restart of the server.
+- When both chats are switched on (`routing.mode` set to `FANOUT`), a request that comes in while one chat is still connecting now reaches that chat too. Before, it was lost there.
+- The Telegram bot is ready at once after a start or a reload, not after 20 seconds.
+- When Telegram asks the bot to slow down, Gatehouse waits exactly as long as Telegram says.
+- Servers on Fabric 1.14.4 to 1.19.4, 1.20.4, 1.20.6 or 1.21.4: get 1.0.3 for your version. The 1.0.2 files for Minecraft 1.20.4 and older did not start on Java 17, and switching Discord on turned the whole mod off.
+
+### Downloads
+
+- [Fabric 26.3](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-fabric-mc26.3-1.6.1.jar)
+- [NeoForge 26.3](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-neoforge-mc26.3-1.6.1.jar)
+- [Fabric 26.1.2](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-fabric-mc26.1.2-1.6.1.jar)
+- [NeoForge 26.1.2](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-neoforge-mc26.1.2-1.6.1.jar)
+- [Fabric 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-fabric-mc1.21.1-1.6.1.jar)
+- [NeoForge 1.21.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-neoforge-mc1.21.1-1.6.1.jar)
+- [Fabric 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-fabric-mc1.20.1-1.6.1.jar)
+- [Forge 1.20.1](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/gatehousemc-forge-mc1.20.1-1.6.1.jar)
+- [SHA-256 checksums](https://github.com/DurdeuVlad/GatehouseMC/releases/download/v1.6.1/checksums.txt)
+
 ## 1.6.0: Make it your own
 
 - Change every setting in the game, from the console or in a command block with `/gatehouse config`. It explains each setting, completes names with Tab, and saves to the file at once. Your changes are marked with `*`, and `reset` brings a default back. Bot tokens are never shown.

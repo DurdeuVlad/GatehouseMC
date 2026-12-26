@@ -107,3 +107,9 @@ authenticates against real Discord; the gate only needs JDA's local thread
 pools and its (now-disabled) shutdown hook to actually exist, which requires
 the provider to be armed, not connected. Evidence lands in
 `build/e2e/artifacts/<loader>/shutdown-gate.json`.
+
+`E2E_DRIVER=chat-gate` plays the whole flow in Discord and Telegram against
+local stand-ins (see `docs/TESTING.md` E2E-13). It needs
+`DISCORD_OPENAPI_FILE`, the `specs/openapi.json` of
+`discord/discord-api-spec`, and permission to listen on port 443 of the
+loopback address (`sudo sysctl net.ipv4.ip_unprivileged_port_start=443`).

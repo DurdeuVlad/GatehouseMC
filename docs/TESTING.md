@@ -15,14 +15,14 @@ Run the modern lanes with Java 25 and the repository wrapper. Two NeoForge set-u
 ```bash
 ./gradlew clean build --max-workers=2
 python tools/release/validate_artifact.py \
-  --artifact build/libs/gatehousemc-1.5.0.jar \
-  --loader fabric --minecraft 1.21.1 --version 1.5.0
+  --artifact build/libs/gatehousemc-1.6.1.jar \
+  --loader fabric --minecraft 1.21.1 --version 1.6.1
 python tools/release/validate_artifact.py \
-  --artifact platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.5.0.jar \
-  --loader fabric --minecraft 1.20.1 --version 1.5.0
+  --artifact platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.6.1.jar \
+  --loader fabric --minecraft 1.20.1 --version 1.6.1
 python tools/release/validate_artifact.py \
-  --artifact platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.5.0.jar \
-  --loader neoforge --minecraft 1.21.1 --version 1.5.0
+  --artifact platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.6.1.jar \
+  --loader neoforge --minecraft 1.21.1 --version 1.6.1
 ```
 
 Validate `platform-fabric-2612`, `platform-fabric-263`, `platform-neoforge-2612` and `platform-neoforge-263` the same way.
@@ -32,8 +32,8 @@ Run the Forge lane with Java 17 and Gradle 8.8:
 ```bash
 gradle -PenableForge :platform-forge:build
 python tools/release/validate_artifact.py \
-  --artifact platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.5.0-all.jar \
-  --loader forge --minecraft 1.20.1 --version 1.5.0
+  --artifact platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.6.1-all.jar \
+  --loader forge --minecraft 1.20.1 --version 1.6.1
 ```
 
 The validator checks the exact loader metadata, Minecraft dependency, entrypoint, icon, core classes, and nested SQLite runtime. It is intentionally fail-closed: no loader/version pair is publishable until its build, artifact validation, and clean dedicated-server E2E columns are all green.
@@ -153,16 +153,16 @@ server process:
 ```bash
 npm --prefix tools/e2e ci
 bash tools/e2e/run-clean-server-smoke.sh fabric .e2e-fabric 25565 \
-  build/libs/gatehousemc-1.5.0.jar 1.21.1
+  build/libs/gatehousemc-1.6.1.jar 1.21.1
 bash tools/e2e/run-clean-server-smoke.sh fabric .e2e-fabric-1201 25568 \
-  platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.5.0.jar 1.20.1
+  platform-fabric-1201/build/libs/gatehousemc-fabric-mc1.20.1-1.6.1.jar 1.20.1
 bash tools/e2e/run-clean-server-smoke.sh forge .e2e-forge 25566 \
-  platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.5.0-all.jar 1.20.1
+  platform-forge/build/libs/gatehousemc-forge-mc1.20.1-1.6.1-all.jar 1.20.1
 bash tools/e2e/run-clean-server-smoke.sh neoforge .e2e-neoforge 25567 \
-  platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.5.0.jar 1.21.1
+  platform-neoforge/build/libs/gatehousemc-neoforge-mc1.21.1-1.6.1.jar 1.21.1
 # Java 25
 bash tools/e2e/run-clean-server-smoke.sh fabric .e2e-fabric-263 25569 \
-  platform-fabric-263/build/libs/gatehousemc-fabric-mc26.3-1.5.0.jar 26.3
+  platform-fabric-263/build/libs/gatehousemc-fabric-mc26.3-1.6.1.jar 26.3
 ```
 
 ---
@@ -471,6 +471,38 @@ loader's own shutdown-hook wiring is ever suspected.
 `tools/e2e/run-upgrade-check.sh` files a request with an older jar, swaps in
 the new one, joins again, and checks that `requests.sqlite` holds that one
 request with two attempts. CI runs it for Fabric 1.20.1 from 1.0.2.
+
+### E2E-13: The whole flow in both chats, against stand-ins
+
+`tools/e2e/src/chat-gate.mjs` plays a real server with the real jar, and two
+stand-ins on this machine take the place of discord.com and api.telegram.org.
+Nothing in the jar is replaced: the server gets its own hosts file and trust
+store, so JDA and the Telegram client connect as always.
+
+The stand-ins (`tools/e2e/src/chat-standin.mjs`) follow the official sources:
+Discord's published API specification checks every request, its documentation
+gives the gateway, the limits and the three seconds for an answer; for Telegram
+the Bot API documentation and the source of its official server give the
+answers, sizes and waiting times. They refuse what the real services refuse,
+and report every broken rule at the end.
+
+| Scenario | What it proves |
+| --- | --- |
+| pairing | setup with a code in both chats, wrong and used codes, commands registered |
+| approve, refuse | buttons, second press, strangers, three fast presses, opposite decisions in two chats, old and strange buttons |
+| commands | `/gatehouse` in both chats, no answer for strangers |
+| restart | buttons from before a restart |
+| outage | reconnect, resume and new session on Discord, both services down, server errors |
+| silence | a connection that dies without a word, a request that is never answered, slow answers |
+| limits | a crowd of players against the rate limits of both services, eight fast presses |
+| long | full request pages, long reasons, names with underscores |
+| trouble | deleted messages, missing rights, a blocked bot, colored cards |
+| token | refused tokens |
+
+`CHAT_ONLY=outage,limits` plays single scenarios. CI plays all of them on all
+eight builds. **This does not replace a test with the real services, which has
+not been done.** Whatever the documentation does not say, or says wrongly, stays
+unknown.
 
 ---
 

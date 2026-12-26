@@ -4,6 +4,7 @@ import com.gatehousemc.domain.OutboxEvent;
 import com.gatehousemc.domain.RequestView;
 import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.port.ClockPort;
+import com.gatehousemc.port.RetryLaterException;
 import com.gatehousemc.port.WorkflowRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -169,7 +170,7 @@ public final class OutboxWorker implements AutoCloseable {
     private void retry(OutboxEvent event, Throwable error) {
         logPublishFailure(event, error);
         try {
-            repository.retryOutbox(event.id(), nextAttempt(event), safeMessage(error), clock.now());
+            repository.retryOutbox(event.id(), nextAttempt(event, error), safeMessage(error), clock.now());
         } catch (RuntimeException storageError) {
             LOGGER.warn("outbox.persistence.failed operation=retry errorType={}",
                     storageError.getClass().getSimpleName());
@@ -183,7 +184,7 @@ public final class OutboxWorker implements AutoCloseable {
                 repository.completeOutbox(event.id(), clock.now());
             } else {
                 logPublishFailure(event, error);
-                repository.retryOutbox(event.id(), nextAttempt(event), safeMessage(error), clock.now());
+                repository.retryOutbox(event.id(), nextAttempt(event, error), safeMessage(error), clock.now());
             }
         } catch (RuntimeException storageError) {
             LOGGER.warn("outbox.persistence.failed operation=finish errorType={}",
@@ -233,8 +234,9 @@ public final class OutboxWorker implements AutoCloseable {
         }
     }
 
-    private Instant nextAttempt(OutboxEvent event) {
-        long seconds = Math.min(300, 1L << Math.min(event.attempts(), 8));
+    private Instant nextAttempt(OutboxEvent event, Throwable error) {
+        long seconds = Math.max(Math.min(300, 1L << Math.min(event.attempts(), 8)),
+                RetryLaterException.waitIn(error).toSeconds());
         return clock.now().plus(Duration.ofSeconds(seconds));
     }
 
