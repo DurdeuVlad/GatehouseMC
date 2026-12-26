@@ -343,7 +343,8 @@ const scenarios = {
   },
 
   async limits() {
-    await healthy()
+    // Gatehouse limits floods of new requests itself. This is about the limits of the chats.
+    await set('requests.newRequestBurst', '100')
     telegram.limited = true
     telegram.window.used = 12; telegram.window.start = Date.now() - 35000
     const names = Array.from({ length: 12 }, (_, index) => `Crowd${index + 10}`)
@@ -375,7 +376,6 @@ const scenarios = {
 
   async long() {
     await set('minecraft.requestsPerPage', '25')
-    await set('requests.newRequestRatePerMinute', '600')
     await set('requests.newRequestBurst', '100')
     await healthy()
     const names = Array.from({ length: 14 }, (_, index) => `LongPlayerName${index + 10}`)
@@ -473,7 +473,7 @@ try {
     if (name === 'pairing' && !only?.includes('approve')) for (const player of bring) { await join(player); await both(player) }
   }
   await stopServer()
-  const stuck = only ? [] : await rows("SELECT event_type, state, attempts, last_error FROM integration_outbox WHERE state <> 'COMPLETE'")
+  const stuck = await rows("SELECT event_type, state, attempts, last_error FROM integration_outbox WHERE state <> 'COMPLETE'")
   check('nothing is left unsent at the end', stuck.length === 0, stuck)
   check('Gatehouse never broke a documented rule of Discord', discord.problems.length === 0, [...new Set(discord.problems)])
   check('Gatehouse never broke a documented rule of Telegram', telegram.problems.length === 0, [...new Set(telegram.problems)])

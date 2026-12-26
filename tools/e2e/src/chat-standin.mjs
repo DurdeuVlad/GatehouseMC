@@ -428,11 +428,13 @@ export class TelegramStandin {
     if (entry.method === 'sendMessage' || entry.method === 'editMessageText') {
       if (this.blocked) return fail(403, 'Forbidden: bot was blocked by the user')
       if (Date.now() < this.bannedUntil) {
-        entry.early = true
+        // A message that was already on its way when the first refusal arrived could not know.
+        entry.early = Date.now() - this.bannedSince > 1000
         return this.tooMany(fail)
       }
       if (this.limited && this.window.take().exceeded) {
         this.bannedUntil = this.window.start + this.window.milliseconds
+        this.bannedSince = Date.now()
         return this.tooMany(fail)
       }
       return this.writeMessage(entry.method, args, send, fail)
