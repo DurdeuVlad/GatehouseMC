@@ -36,7 +36,7 @@ public final class ForgeRuntime implements AutoCloseable {
     static ForgeRuntime start(MinecraftServer server, ModConfig config, Path configDir)
             throws IOException, SQLException {
         return new ForgeRuntime(server, GatehouseRuntime.start(config, new ForgeVanillaWhitelistAdapter(server),
-                request -> ForgeStaff.announce(server, request), configDir.resolve("config.json")));
+                request -> ForgeStaff.announce(server, request, config.buttons()), configDir.resolve("config.json")));
     }
 
     static ForgeRuntime degraded(MinecraftServer server, ModConfig config) {

@@ -65,6 +65,12 @@ public record ChatText(List<Part> parts) {
             return this;
         }
 
+        /** Text that fills in a command to finish when clicked, and explains itself when pointed at. */
+        public Builder suggestion(String text, Color color, String command, String hover) {
+            parts.add(new Part(text, color, Click.SUGGEST, command, hover));
+            return this;
+        }
+
         public Builder button(String label, Color color, Click click, String command) {
             parts.add(new Part(" [" + label + "]", color, click, command, command));
             return this;

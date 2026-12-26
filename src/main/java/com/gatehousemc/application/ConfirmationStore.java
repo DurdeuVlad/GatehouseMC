@@ -32,9 +32,15 @@ public final class ConfirmationStore {
     }
 
     private final ClockPort clock;
+    private final Duration lifetime;
     private final ConcurrentMap<String, Confirmation> pending = new ConcurrentHashMap<>();
 
     public ConfirmationStore(ClockPort clock) {
+        this(clock, TTL);
+    }
+
+    public ConfirmationStore(ClockPort clock, Duration lifetime) {
+        this.lifetime = Objects.requireNonNull(lifetime, "lifetime");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -45,7 +51,7 @@ public final class ConfirmationStore {
         // Short enough to fit a Telegram button together with the request id.
         String token = UUID.randomUUID().toString().replace("-", "").substring(16);
         Confirmation confirmation = new Confirmation(token, provider, actorId, requestId, action,
-                expectedStatus, created, created.plus(TTL));
+                expectedStatus, created, created.plus(lifetime));
         if (pending.size() >= MAX_PENDING) evictOldest();
         pending.put(token, confirmation);
         return confirmation;

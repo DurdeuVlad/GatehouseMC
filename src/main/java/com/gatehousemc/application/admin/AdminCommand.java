@@ -45,7 +45,13 @@ public record AdminCommand(Kind kind, Optional<String> topic, Optional<RequestSt
         SETUP_CANCEL,
         ADMIN_LIST,
         ADMIN_ADD,
-        ADMIN_REMOVE
+        ADMIN_REMOVE,
+        CONFIG_LIST,
+        CONFIG_GET,
+        CONFIG_SET,
+        CONFIG_RESET,
+        CONFIG_ADD,
+        CONFIG_REMOVE
     }
 
     public static AdminCommand help(String topic) {
@@ -85,6 +91,11 @@ public record AdminCommand(Kind kind, Optional<String> topic, Optional<RequestSt
     public AdminCommand withAdmin(String value, AdminCapability valueAccess) {
         return copy(topic, status, page, request, username, reason, provider,
                 Optional.ofNullable(value), Optional.ofNullable(valueAccess));
+    }
+
+    /** The key is a setting or a text; the list takes a group of settings instead. */
+    public static AdminCommand config(Kind kind, String key, String value) {
+        return base(kind).withTopic(key).withRequest(null, value);
     }
 
     private AdminCommand copy(Optional<String> nextTopic, Optional<RequestStatus> nextStatus, int nextPage,

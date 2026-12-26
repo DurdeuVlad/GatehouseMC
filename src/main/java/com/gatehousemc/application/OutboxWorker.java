@@ -28,6 +28,8 @@ public final class OutboxWorker implements AutoCloseable {
     private final ApprovalInterfaceRouter router;
     private final ClockPort clock;
     private final Duration providerRefreshCadence;
+    private final Duration keepDelivered;
+    private final Duration keepAttempts;
     private final ScheduledExecutorService executor;
     private final ConcurrentMap<UUID, FailureTracker> failureTrackers = new ConcurrentHashMap<>();
     private final ConcurrentMap<UUID, Instant> lastAttemptPublication = new ConcurrentHashMap<>();
@@ -56,6 +58,13 @@ public final class OutboxWorker implements AutoCloseable {
 
     public OutboxWorker(WorkflowRepository repository, ApprovalInterfaceRouter router, ClockPort clock,
                         Duration providerRefreshCadence) {
+        this(repository, router, clock, providerRefreshCadence, DELIVERED_RETENTION, ATTEMPT_AUDIT_RETENTION);
+    }
+
+    public OutboxWorker(WorkflowRepository repository, ApprovalInterfaceRouter router, ClockPort clock,
+                        Duration providerRefreshCadence, Duration keepDelivered, Duration keepAttempts) {
+        this.keepDelivered = Objects.requireNonNull(keepDelivered, "keepDelivered");
+        this.keepAttempts = Objects.requireNonNull(keepAttempts, "keepAttempts");
         this.repository = repository;
         this.router = router;
         this.clock = clock;
@@ -76,7 +85,7 @@ public final class OutboxWorker implements AutoCloseable {
     void prune() {
         try {
             Instant now = clock.now();
-            repository.prune(now.minus(DELIVERED_RETENTION), now.minus(ATTEMPT_AUDIT_RETENTION));
+            repository.prune(now.minus(keepDelivered), now.minus(keepAttempts));
         } catch (RuntimeException error) {
             LOGGER.warn("outbox.prune_failed errorType={}", error.getClass().getSimpleName());
         }

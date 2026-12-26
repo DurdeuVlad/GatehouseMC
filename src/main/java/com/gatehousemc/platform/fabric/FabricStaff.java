@@ -43,8 +43,8 @@ public final class FabricStaff {
     }
 
     /** Called from the persistence worker, so it hops to the server thread before touching players. */
-    static void announce(MinecraftServer server, WhitelistRequest request) {
-        ChatText chat = StaffChat.newRequest(request);
+    static void announce(MinecraftServer server, WhitelistRequest request, ModConfig.Buttons buttons) {
+        ChatText chat = StaffChat.newRequest(request, buttons);
         server.execute(() -> {
             Component message = FabricChat.text(chat);
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -55,7 +55,8 @@ public final class FabricStaff {
 
     static void remind(ServerPlayer player, FabricRuntime runtime) {
         int waiting = runtime.waitingRequests();
-        if (waiting > 0 && runtime.config().minecraft().notifyStaff() && canDecide(player)) {
+        if (waiting > 0 && runtime.config().minecraft().notifyStaff()
+                && runtime.config().minecraft().remindStaffOnJoin() && canDecide(player)) {
             player.sendSystemMessage(FabricChat.text(StaffChat.waiting(waiting)));
         }
     }

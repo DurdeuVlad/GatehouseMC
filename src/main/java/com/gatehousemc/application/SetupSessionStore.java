@@ -55,10 +55,16 @@ public final class SetupSessionStore {
     private final ClockPort clock;
     private final SecureRandom random;
     private final Persistence persistence;
+    private final Duration lifetime;
 
     public SetupSessionStore(ClockPort clock) { this(clock, new SecureRandom(), new InMemoryPersistence()); }
 
     public SetupSessionStore(ClockPort clock, SecureRandom random, Persistence persistence) {
+        this(clock, random, persistence, TTL);
+    }
+
+    public SetupSessionStore(ClockPort clock, SecureRandom random, Persistence persistence, Duration lifetime) {
+        this.lifetime = Objects.requireNonNull(lifetime, "lifetime");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.random = Objects.requireNonNull(random, "random");
         this.persistence = Objects.requireNonNull(persistence, "persistence");
@@ -68,7 +74,7 @@ public final class SetupSessionStore {
         String normalized = normalizeProvider(provider);
         Instant now = clock.now();
         String code = code();
-        Instant expires = now.plus(TTL);
+        Instant expires = now.plus(lifetime);
         persistence.save(new Session(normalized, hash(code), now, expires, false));
         return new Issued(normalized, code, expires);
     }

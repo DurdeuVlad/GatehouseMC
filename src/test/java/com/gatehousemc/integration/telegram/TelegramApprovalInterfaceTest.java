@@ -111,6 +111,27 @@ class TelegramApprovalInterfaceTest {
         assertEquals(ProviderHealth.STOPPED, telegram.health());
     }
 
+    @Test
+    void topicSoundAndButtonsFollowTheConfig() {
+        FakeTelegramTransport transport = new FakeTelegramTransport();
+        RequestView request = new RequestView(UUID.randomUUID(), PlayerIdentity.of("TestPlayer"), RequestStatus.PENDING,
+                1, Instant.EPOCH, Instant.EPOCH, null, null, null);
+        new TelegramApprovalInterface(new ModConfig.Telegram(true, "token", "chat1", List.of(), List.of(), 12, true), null,
+                transport, null, new ModConfig.Buttons(true, 60, List.of("deny"))).publish(request).toCompletableFuture().join();
+
+        JsonObject sent = com.google.gson.JsonParser.parseString(transport.lastPayload).getAsJsonObject();
+        assertEquals("chat1", sent.get("chat_id").getAsString());
+        assertEquals(12, sent.get("message_thread_id").getAsInt());
+        assertTrue(sent.get("disable_notification").getAsBoolean());
+        assertEquals(1, sent.getAsJsonObject("reply_markup").getAsJsonArray("inline_keyboard").get(0).getAsJsonArray().size());
+        assertTrue(transport.lastPayload.contains("wr:d:"));
+
+        new TelegramApprovalInterface(new ModConfig.Telegram(true, "token", "chat1", List.of()), null, transport)
+                .publish(request).toCompletableFuture().join();
+        sent = com.google.gson.JsonParser.parseString(transport.lastPayload).getAsJsonObject();
+        assertEquals(java.util.Set.of("chat_id", "text", "reply_markup"), sent.keySet());
+    }
+
     private static JsonObject okResponse() {
         JsonObject response = new JsonObject();
         response.addProperty("ok", true);

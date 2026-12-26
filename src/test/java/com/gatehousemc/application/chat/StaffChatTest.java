@@ -4,9 +4,13 @@ import com.gatehousemc.application.admin.AdminCapability;
 import com.gatehousemc.application.admin.AdminCommand;
 import com.gatehousemc.application.admin.AdminCommandResult;
 import com.gatehousemc.application.chat.ChatText.Click;
+import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.AdminPrincipal;
+import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.PlayerIdentity;
+import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.RequestStatus;
+import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.i18n.Messages;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +33,7 @@ class StaffChatTest {
 
     @Test
     void newRequestOffersEveryDecision() {
-        ChatText chat = StaffChat.newRequest(request(RequestStatus.PENDING));
+        ChatText chat = StaffChat.newRequest(request(RequestStatus.PENDING), ModConfig.Buttons.DEFAULT);
 
         assertTrue(chat.plain().startsWith("Alice wants to join the server."), chat.plain());
         assertEquals(List.of("/gatehouse approve " + ID, "/gatehouse deny " + ID, "/gatehouse block " + ID + " "),
@@ -38,7 +42,7 @@ class StaffChatTest {
 
     @Test
     void blockingIsNeverOneClickAway() {
-        ChatText chat = StaffChat.newRequest(request(RequestStatus.PENDING));
+        ChatText chat = StaffChat.newRequest(request(RequestStatus.PENDING), ModConfig.Buttons.DEFAULT);
 
         assertEquals(List.of(Click.SUGGEST), chat.parts().stream()
                 .filter(part -> part.command().startsWith("/gatehouse block")).map(ChatText.Part::click).toList());
@@ -49,9 +53,9 @@ class StaffChatTest {
         AdminCommandResult result = AdminCommandResult.success(AdminCommand.Kind.REQUESTS,
                 List.of(request(RequestStatus.PENDING), request(RequestStatus.APPROVED)), "Requests page 1");
 
-        assertEquals(List.of(), commands(StaffChat.result(result, AdminCapability.VIEW)));
-        assertTrue(commands(StaffChat.result(result, AdminCapability.DECIDE)).contains("/gatehouse undo " + ID));
-        assertTrue(StaffChat.result(result, AdminCapability.VIEW).plain().contains("Alice PENDING x3"));
+        assertEquals(List.of(), commands(StaffChat.result(result, AdminCapability.VIEW, ModConfig.Buttons.DEFAULT)));
+        assertTrue(commands(StaffChat.result(result, AdminCapability.DECIDE, ModConfig.Buttons.DEFAULT)).contains("/gatehouse undo " + ID));
+        assertTrue(StaffChat.result(result, AdminCapability.VIEW, ModConfig.Buttons.DEFAULT).plain().contains("Alice PENDING x3"));
     }
 
     @Test

@@ -10,15 +10,21 @@ import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.i18n.Messages;
 import com.gatehousemc.port.WorkflowRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
 
 /** Canonical application owner for all textual administrative commands. */
 public final class AdminCommandService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AdminCommandService.class);
     private static final int PAGE_SIZE = 10;
+    private static final int RELOAD_TRIES = 40;
 
     private final WorkflowRepository repository;
     private final DecisionService decisions;
@@ -27,6 +33,8 @@ public final class AdminCommandService {
     private final ProviderPrincipalRegistry principals;
     private final SetupService setup;
     private final RuntimeControlPort runtimeControl;
+    private final SettingsService settings;
+    private final int pageSize;
 
     public AdminCommandService(WorkflowRepository repository, DecisionService decisions,
                                RequestResolver resolver, AdminAuthorizationService authorization) {
@@ -49,6 +57,15 @@ public final class AdminCommandService {
                                RequestResolver resolver, AdminAuthorizationService authorization,
                                ProviderPrincipalRegistry principals, SetupService setup,
                                RuntimeControlPort runtimeControl) {
+        this(repository, decisions, resolver, authorization, principals, setup, runtimeControl, null, PAGE_SIZE);
+    }
+
+    public AdminCommandService(WorkflowRepository repository, DecisionService decisions,
+                               RequestResolver resolver, AdminAuthorizationService authorization,
+                               ProviderPrincipalRegistry principals, SetupService setup,
+                               RuntimeControlPort runtimeControl, SettingsService settings, int pageSize) {
+        this.settings = settings;
+        this.pageSize = pageSize;
         this.repository = Objects.requireNonNull(repository, "repository");
         this.decisions = Objects.requireNonNull(decisions, "decisions");
         this.resolver = Objects.requireNonNull(resolver, "resolver");
@@ -84,6 +101,7 @@ public final class AdminCommandService {
                 case SETUP_BIND -> complete(AdminCommandResult.error(AdminCommandResultCode.INVALID_ARGUMENT,
                         Messages.get("setup.wrong_place")));
                 case SETUP_CANCEL -> complete(setup == null ? unavailable() : setup.cancel(command.provider().orElseThrow()));
+                case CONFIG_LIST, CONFIG_GET, CONFIG_SET, CONFIG_RESET, CONFIG_ADD, CONFIG_REMOVE -> config(command, actor);
                 default -> complete(AdminCommandResult.error(AdminCommandResultCode.UNAVAILABLE,
                         "This Gatehouse command is not available in the current runtime."));
             };
@@ -107,14 +125,41 @@ public final class AdminCommandService {
         if (runtimeControl != null) runtimeControl.reload();
     }
 
+    private CompletionStage<AdminCommandResult> config(AdminCommand command, AdminPrincipal actor) {
+        // A chat manager may only manage that chat, and these settings reach into the game.
+        if (!actor.provider().equals("minecraft") && !actor.provider().equals("console")) {
+            throw new SecurityException(Messages.get("config.game_only"));
+        }
+        if (settings == null) return complete(unavailable());
+        SettingsService.Change change = settings.execute(command);
+        if (change.result().succeeded() && command.kind() != AdminCommand.Kind.CONFIG_LIST
+                && command.kind() != AdminCommand.Kind.CONFIG_GET) {
+            LOGGER.info("{}: {}", actor.displayName(), change.result().message());
+        }
+        if (!change.reload() || runtimeControl == null) return complete(change.result());
+        return reload(RELOAD_TRIES).thenApply(reloaded -> reloaded.succeeded()
+                ? AdminCommandResult.success(change.result().message() + " " + Messages.get("config.applied"))
+                : AdminCommandResult.error(reloaded.code(), change.result().message() + " "
+                        + Messages.get("config.not_applied", reloaded.message())));
+    }
+
+    /** Several settings are often changed in a row, so this waits for the reload before it instead of giving up. */
+    private CompletionStage<AdminCommandResult> reload(int triesLeft) {
+        return runtimeControl.reload().thenCompose(result -> {
+            if (result.code() != AdminCommandResultCode.INVALID_STATE || triesLeft <= 1) return complete(result);
+            return CompletableFuture.supplyAsync(() -> triesLeft - 1,
+                    CompletableFuture.delayedExecutor(250, TimeUnit.MILLISECONDS)).thenCompose(this::reload);
+        });
+    }
+
     private AdminCommandResult requests(AdminCommand command) {
         int page = Math.max(1, command.page());
-        int limit = Math.multiplyExact(page, PAGE_SIZE);
+        int limit = Math.multiplyExact(page, pageSize);
         List<WhitelistRequest> all = repository.findByStatus(command.status(), limit);
-        int from = Math.min((page - 1) * PAGE_SIZE, all.size());
-        int to = Math.min(from + PAGE_SIZE, all.size());
+        int from = Math.min((page - 1) * pageSize, all.size());
+        int to = Math.min(from + pageSize, all.size());
         return AdminCommandResult.success(AdminCommand.Kind.REQUESTS,
-                List.copyOf(all.subList(from, to)), "Requests page " + page);
+                List.copyOf(all.subList(from, to)), Messages.get("command.requests_page", page));
     }
 
     private AdminCommandResult show(AdminCommand command) {
@@ -147,8 +192,8 @@ public final class AdminCommandService {
     private AdminCommandResult unblock(AdminCommand command, AdminPrincipal actor) {
         String username = command.username().orElseThrow();
         boolean removed = decisions.unblock(username.toLowerCase(java.util.Locale.ROOT), actor, command.reason().orElse(""));
-        return removed ? AdminCommandResult.success("Unblocked " + username)
-                : AdminCommandResult.error(AdminCommandResultCode.NOT_FOUND, "No active block exists for " + username);
+        return removed ? AdminCommandResult.success(Messages.get("command.unblocked", username, actor.displayName()))
+                : AdminCommandResult.error(AdminCommandResultCode.NOT_FOUND, Messages.get("command.no_block", username));
     }
 
     private AdminCommandResult status() {

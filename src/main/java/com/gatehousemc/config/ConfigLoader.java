@@ -24,15 +24,28 @@ import org.slf4j.LoggerFactory;
 public final class ConfigLoader {
     private static final Logger LOGGER = LoggerFactory.getLogger(ConfigLoader.class);
 
+    private static final List<String> LEVELS = List.of("minecraft.viewPermissionLevel",
+            "minecraft.decisionPermissionLevel", "minecraft.managePermissionLevel");
+
     private ConfigLoader() {}
 
     public static ModConfig loadOrDefault(Path configDir) throws IOException {
         Path path = configDir.resolve("config.json");
         if (!Files.exists(path)) {
             Files.createDirectories(configDir);
-            Files.writeString(path, defaultJson(), StandardCharsets.UTF_8);
+            Files.writeString(path, ConfigWriter.text(Settings.defaultFile()), StandardCharsets.UTF_8);
+            writeHelp(configDir);
             return ModConfig.defaults(configDir);
         }
+        writeHelp(configDir);
+        JsonObject root = read(path);
+        expandProviderToken(root, "discord", System.getenv());
+        expandProviderToken(root, "telegram", System.getenv());
+        return parse(root, configDir);
+    }
+
+    /** The file as it is written, with ${NAME} tokens left alone. */
+    static JsonObject read(Path path) throws IOException {
         JsonElement parsed;
         try {
             parsed = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8));
@@ -40,10 +53,49 @@ public final class ConfigLoader {
             throw new IllegalArgumentException("Invalid JSON in config.json", error);
         }
         if (!parsed.isJsonObject()) throw new IllegalArgumentException("config.json root must be a JSON object");
-        JsonObject root = parsed.getAsJsonObject();
-        expandProviderToken(root, "discord", System.getenv());
-        expandProviderToken(root, "telegram", System.getenv());
-        return parse(root, configDir);
+        return parsed.getAsJsonObject();
+    }
+
+    /** What every setting does, next to the file. JSON has no room for comments. */
+    private static void writeHelp(Path configDir) {
+        Path help = configDir.resolve("SETTINGS.txt");
+        try {
+            String text = Settings.helpFile();
+            if (!Files.isRegularFile(help) || !Files.readString(help, StandardCharsets.UTF_8).equals(text)) {
+                Files.writeString(help, text, StandardCharsets.UTF_8);
+            }
+        } catch (IOException error) {
+            LOGGER.warn("Could not write {}: {}", help, error.toString());
+        }
+    }
+
+    /**
+     * Refuses a changed file that Gatehouse could not start with. A mistake in a chat section only switches
+     * that chat off at startup, so here it is reported when {@code section} is the part that was changed.
+     */
+    static void check(JsonObject root, Path configDir, String section) {
+        ModConfig config = parse(root.deepCopy(), configDir);
+        if (section.equals("discord") && bool(object(root, "discord"), "discord.enabled") && !config.discord().enabled()) {
+            throw new IllegalArgumentException(String.join("; ", discordErrors(readDiscord(object(root, "discord")))));
+        }
+        if (section.equals("telegram") && bool(object(root, "telegram"), "telegram.enabled") && !config.telegram().enabled()) {
+            throw new IllegalArgumentException(String.join("; ", telegramErrors(readTelegram(object(root, "telegram")))));
+        }
+    }
+
+    /** An operator level that is not in the file. Before 1.2 one level stood for all three. */
+    static int level(JsonObject root, Settings.Setting setting) {
+        JsonObject minecraft = object(root, "minecraft");
+        if (LEVELS.stream().anyMatch(key -> minecraft.has(key.substring("minecraft.".length())))) {
+            return setting.fallback().getAsInt();
+        }
+        ModConfig.Minecraft legacy = ModConfig.Minecraft.fromLegacy(
+                intValue(object(root, "requests"), "commandPermissionLevel", 3));
+        return switch (setting.name()) {
+            case "viewPermissionLevel" -> legacy.viewPermissionLevel();
+            case "decisionPermissionLevel" -> legacy.decisionPermissionLevel();
+            default -> legacy.managePermissionLevel();
+        };
     }
 
     static ModConfig parse(JsonObject root, Path configDir) {
@@ -55,23 +107,21 @@ public final class ConfigLoader {
         JsonObject discord = providerObject(root, "discord");
         JsonObject telegram = providerObject(root, "telegram");
 
-        long cooldown = longValue(requests, "denialCooldownMinutes", defaults.requests().denialCooldownMinutes());
-        int queue = intValue(requests, "queueCapacity", defaults.requests().queueCapacity());
         int permission = intValue(requests, "commandPermissionLevel", defaults.requests().commandPermissionLevel());
-        int attemptCoalesce = intValue(requests, "attemptCoalesceSeconds", defaults.requests().attemptCoalesceSeconds());
-        int providerRefresh = intValue(requests, "providerRefreshSeconds", defaults.requests().providerRefreshSeconds());
-        int requestRate = intValue(requests, "newRequestRatePerMinute", defaults.requests().newRequestRatePerMinute());
-        int requestBurst = intValue(requests, "newRequestBurst", defaults.requests().newRequestBurst());
-        int maxPending = intValue(requests, "maxPendingRequests", defaults.requests().maxPendingRequests());
-        int staleHours = intValue(requests, "pendingStaleAfterHours", defaults.requests().pendingStaleAfterHours());
-        String supportMessage = stringValue(requests, "supportMessage", defaults.requests().supportMessage());
-        if (cooldown < 0 || queue < 1 || permission < 0 || permission > 4
-                || attemptCoalesce < 1 || attemptCoalesce > 60
-                || providerRefresh < 1 || providerRefresh > 3600
-                || requestRate < 1 || requestBurst < 1 || maxPending < 1
-                || staleHours < 1 || supportMessage.length() > 300) {
-            throw new IllegalArgumentException("Invalid requests configuration");
+        if (permission < 0 || permission > 4) {
+            throw new IllegalArgumentException("Invalid requests configuration: commandPermissionLevel must be from 0 to 4");
         }
+        ModConfig.Requests requestsConfig = new ModConfig.Requests(
+                number(requests, "requests.denialCooldownMinutes"),
+                (int) number(requests, "requests.queueCapacity"), permission,
+                (int) number(requests, "requests.attemptCoalesceSeconds"),
+                (int) number(requests, "requests.providerRefreshSeconds"),
+                (int) number(requests, "requests.newRequestRatePerMinute"),
+                (int) number(requests, "requests.newRequestBurst"),
+                (int) number(requests, "requests.maxPendingRequests"),
+                text(requests, "requests.supportMessage"),
+                bool(requests, "requests.acceptNew"),
+                list(requests, "requests.ignoredNames"));
 
         String configuredDbPath = stringValue(database, "path", defaults.database().path().toString()).trim();
         if (configuredDbPath.isEmpty()) throw new IllegalArgumentException("database.path must not be blank");
@@ -84,8 +134,10 @@ public final class ConfigLoader {
         if (Files.isDirectory(dbPath)) {
             throw new IllegalArgumentException("database.path must refer to a file, not a directory");
         }
-        int busyTimeout = intValue(database, "busyTimeoutMs", defaults.database().busyTimeoutMs());
-        if (busyTimeout < 0) throw new IllegalArgumentException("database.busyTimeoutMs must be non-negative");
+        ModConfig.Database databaseConfig = new ModConfig.Database(dbPath,
+                (int) number(database, "database.busyTimeoutMs"),
+                (int) number(database, "database.keepSentMessagesDays"),
+                (int) number(database, "database.keepJoinAttemptsDays"));
 
         RoutingMode mode;
         try {
@@ -107,17 +159,26 @@ public final class ConfigLoader {
             }
         }
 
-        ModConfig.Minecraft minecraftConfig = parseMinecraft(minecraft, permission, defaults.minecraft());
-        ModConfig.Discord discordConfig = parseDiscord(discord, defaults.discord());
-        ModConfig.Telegram telegramConfig = parseTelegram(telegram, defaults.telegram());
+        ModConfig.Minecraft minecraftConfig = new ModConfig.Minecraft(
+                level(root, minecraft, "minecraft.viewPermissionLevel"),
+                level(root, minecraft, "minecraft.decisionPermissionLevel"),
+                level(root, minecraft, "minecraft.managePermissionLevel"),
+                bool(minecraft, "minecraft.notifyStaff"),
+                bool(minecraft, "minecraft.remindStaffOnJoin"),
+                (int) number(minecraft, "minecraft.requestsPerPage"),
+                bool(minecraft, "minecraft.configCommand"));
+        JsonObject buttons = object(root, "buttons");
+        ModConfig.Buttons buttonsConfig = new ModConfig.Buttons(
+                bool(buttons, "buttons.confirm"),
+                (int) number(buttons, "buttons.confirmSeconds"),
+                list(buttons, "buttons.actions"));
+        ModConfig.Setup setupConfig = new ModConfig.Setup((int) number(object(root, "setup"), "setup.codeMinutes"));
 
         String language = stringValue(root, "language", defaults.language()).trim().toLowerCase(Locale.ROOT);
         if (language.isEmpty()) language = "en_us";
 
-        return new ModConfig(new ModConfig.Requests(cooldown, queue, permission, attemptCoalesce,
-                        providerRefresh, requestRate, requestBurst, maxPending, staleHours, supportMessage),
-                new ModConfig.Database(dbPath, busyTimeout),
-                new ModConfig.Routing(mode, providers), discordConfig, telegramConfig, minecraftConfig, language);
+        return new ModConfig(requestsConfig, databaseConfig, new ModConfig.Routing(mode, providers),
+                parseDiscord(discord), parseTelegram(telegram), minecraftConfig, buttonsConfig, setupConfig, language);
     }
 
     /**
@@ -152,20 +213,10 @@ public final class ConfigLoader {
         return portable.matches("(\\./)?config/gatehousemc/requests\\.sqlite") ? standard : inConfigDir;
     }
 
-    private static ModConfig.Minecraft parseMinecraft(JsonObject minecraft, int legacyDecision,
-                                                       ModConfig.Minecraft defaults) {
-        boolean hasCanonical = minecraft.has("viewPermissionLevel")
-                || minecraft.has("decisionPermissionLevel") || minecraft.has("managePermissionLevel");
-        boolean notifyStaff = boolValue(minecraft, "notifyStaff", defaults.notifyStaff());
-        if (!hasCanonical) {
-            ModConfig.Minecraft legacy = ModConfig.Minecraft.fromLegacy(legacyDecision);
-            return new ModConfig.Minecraft(legacy.viewPermissionLevel(), legacy.decisionPermissionLevel(),
-                    legacy.managePermissionLevel(), notifyStaff);
-        }
-        int view = intValue(minecraft, "viewPermissionLevel", defaults.viewPermissionLevel());
-        int decision = intValue(minecraft, "decisionPermissionLevel", defaults.decisionPermissionLevel());
-        int manage = intValue(minecraft, "managePermissionLevel", defaults.managePermissionLevel());
-        return new ModConfig.Minecraft(view, decision, manage, notifyStaff);
+    private static int level(JsonObject root, JsonObject minecraft, String key) {
+        Settings.Setting setting = Settings.get(key);
+        return minecraft.has(setting.name()) && !minecraft.get(setting.name()).isJsonNull()
+                ? (int) number(minecraft, key) : level(root, setting);
     }
 
     private static JsonObject providerObject(JsonObject root, String provider) {
@@ -177,39 +228,57 @@ public final class ConfigLoader {
         }
     }
 
-    private static ModConfig.Discord parseDiscord(JsonObject discord, ModConfig.Discord defaults) {
+    private static ModConfig.Discord parseDiscord(JsonObject discord) {
         try {
-            return validateDiscord(new ModConfig.Discord(
-                    boolValue(discord, "enabled", defaults.enabled()),
-                    stringValue(discord, "token", defaults.token()),
-                    stringValue(discord, "guildId", defaults.guildId()),
-                    stringValue(discord, "channelId", defaults.channelId()),
-                    stringValue(discord, "dmUserId", defaults.dmUserId()),
-                    strings(discord, "allowedUserIds", defaults.allowedUserIds()).stream().map(String::trim).toList(),
-                    strings(discord, "allowedRoleIds", defaults.allowedRoleIds()).stream().map(String::trim).toList(),
-                    principals(discord, "discord")));
+            ModConfig.Discord config = readDiscord(discord);
+            List<String> errors = config.enabled() ? discordErrors(config) : List.of();
+            if (errors.isEmpty()) return config;
+            LOGGER.warn("discord provider disabled: invalid configuration ({})", String.join("; ", errors));
         } catch (IllegalArgumentException error) {
             LOGGER.warn("discord provider disabled: invalid configuration ({})", error.getMessage());
-            return new ModConfig.Discord(false, "", "", "", "", List.of(), List.of(), List.of());
         }
+        return new ModConfig.Discord(false, "", "", "", "", List.of(), List.of());
     }
 
-    private static ModConfig.Telegram parseTelegram(JsonObject telegram, ModConfig.Telegram defaults) {
+    private static ModConfig.Discord readDiscord(JsonObject discord) {
+        return new ModConfig.Discord(
+                bool(discord, "discord.enabled"),
+                stringValue(discord, "token", ""),
+                stringValue(discord, "guildId", ""),
+                stringValue(discord, "channelId", ""),
+                stringValue(discord, "dmUserId", ""),
+                strings(discord, "allowedUserIds", List.of()).stream().map(String::trim).toList(),
+                strings(discord, "allowedRoleIds", List.of()).stream().map(String::trim).toList(),
+                principals(discord, "discord"),
+                stringValue(discord, "pingRoleId", "").trim(),
+                bool(discord, "discord.coloredCards"),
+                bool(discord, "discord.replyAfterDecision"));
+    }
+
+    private static ModConfig.Telegram parseTelegram(JsonObject telegram) {
         try {
-            return validateTelegram(new ModConfig.Telegram(
-                    boolValue(telegram, "enabled", defaults.enabled()),
-                    stringValue(telegram, "token", defaults.token()),
-                    stringValue(telegram, "chatId", defaults.chatId()).trim(),
-                    strings(telegram, "allowedUserIds", defaults.allowedUserIds()).stream().map(String::trim).toList(),
-                    principals(telegram, "telegram")));
+            ModConfig.Telegram config = readTelegram(telegram);
+            List<String> errors = config.enabled() ? telegramErrors(config) : List.of();
+            if (errors.isEmpty()) return config;
+            LOGGER.warn("telegram provider disabled: invalid configuration ({})", String.join("; ", errors));
         } catch (IllegalArgumentException error) {
             LOGGER.warn("telegram provider disabled: invalid configuration ({})", error.getMessage());
-            return new ModConfig.Telegram(false, "", "", List.of(), List.of());
         }
+        return new ModConfig.Telegram(false, "", "", List.of());
     }
 
-    private static ModConfig.Discord validateDiscord(ModConfig.Discord config) {
-        if (!config.enabled()) return config;
+    private static ModConfig.Telegram readTelegram(JsonObject telegram) {
+        return new ModConfig.Telegram(
+                bool(telegram, "telegram.enabled"),
+                stringValue(telegram, "token", ""),
+                stringValue(telegram, "chatId", "").trim(),
+                strings(telegram, "allowedUserIds", List.of()).stream().map(String::trim).toList(),
+                principals(telegram, "telegram"),
+                (int) number(telegram, "telegram.topicId"),
+                bool(telegram, "telegram.silent"));
+    }
+
+    private static List<String> discordErrors(ModConfig.Discord config) {
         List<String> errors = new ArrayList<>();
         boolean hasChannel = isDiscordId(config.channelId());
         boolean hasDmUser = isDiscordId(config.dmUserId());
@@ -229,25 +298,19 @@ public final class ConfigLoader {
         if (hasDmUser && config.principals().isEmpty() && !config.allowedUserIds().contains(config.dmUserId())) {
             errors.add("dmUserId must be included in allowedUserIds");
         }
-        if (!errors.isEmpty()) {
-            LOGGER.warn("discord provider disabled: invalid configuration ({})", String.join("; ", errors));
-            return new ModConfig.Discord(false, "", "", "", "", List.of(), List.of());
+        if (!config.pingRoleId().isEmpty() && !isDiscordId(config.pingRoleId())) {
+            errors.add(Settings.get("discord.pingRoleId").invalid().getMessage());
         }
-        return config;
+        return errors;
     }
 
-    private static ModConfig.Telegram validateTelegram(ModConfig.Telegram config) {
-        if (!config.enabled()) return config;
+    private static List<String> telegramErrors(ModConfig.Telegram config) {
         List<String> errors = new ArrayList<>();
         if (!config.chatId().isBlank() && !config.chatId().matches("-?\\d+")) errors.add("chatId must be numeric");
         if (config.allowedUserIds().stream().anyMatch(userId -> !userId.matches("\\d+"))) {
             errors.add("allowedUserIds must be numeric");
         }
-        if (!errors.isEmpty()) {
-            LOGGER.warn("telegram provider disabled: invalid configuration ({})", String.join("; ", errors));
-            return new ModConfig.Telegram(false, "", "", List.of());
-        }
-        return config;
+        return errors;
     }
 
     private static boolean isDiscordId(String value) {
@@ -323,16 +386,37 @@ public final class ConfigLoader {
         return primitive.getAsBoolean();
     }
 
-    private static long longValue(JsonObject object, String key, long fallback) {
-        JsonElement value = object.get(key);
-        if (value == null || value.isJsonNull()) return fallback;
-        JsonPrimitive primitive = primitive(value, key);
-        if (!primitive.isNumber()) throw new IllegalArgumentException(key + " must be an integer");
+    private static boolean bool(JsonObject section, String key) {
+        Settings.Setting setting = Settings.get(key);
         try {
-            return primitive.getAsLong();
-        } catch (NumberFormatException error) {
-            throw new IllegalArgumentException(key + " must be an integer", error);
+            return boolValue(section, setting.name(), setting.fallback().getAsBoolean());
+        } catch (IllegalArgumentException error) {
+            throw setting.invalid();
         }
+    }
+
+    private static long number(JsonObject section, String key) {
+        Settings.Setting setting = Settings.get(key);
+        JsonElement value = section.get(setting.name());
+        if (value == null || value.isJsonNull()) return setting.fallback().getAsLong();
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw setting.invalid();
+        try {
+            return setting.check(value.getAsLong());
+        } catch (NumberFormatException error) {
+            throw setting.invalid();
+        }
+    }
+
+    private static String text(JsonObject section, String key) {
+        Settings.Setting setting = Settings.get(key);
+        return setting.check(stringValue(section, setting.name(), setting.fallback().getAsString()));
+    }
+
+    private static List<String> list(JsonObject section, String key) {
+        Settings.Setting setting = Settings.get(key);
+        List<String> fallback = new ArrayList<>();
+        setting.fallback().getAsJsonArray().forEach(entry -> fallback.add(entry.getAsString()));
+        return strings(section, setting.name(), fallback).stream().map(setting::entry).distinct().toList();
     }
 
     private static int intValue(JsonObject object, String key, int fallback) {
@@ -364,17 +448,5 @@ public final class ConfigLoader {
             result.add(primitive.getAsString());
         }
         return result;
-    }
-
-    private static String defaultJson() {
-        return "{\n" +
-                "  \"requests\": { \"denialCooldownMinutes\": 1440, \"queueCapacity\": 2000, \"attemptCoalesceSeconds\": 5, \"providerRefreshSeconds\": 30, \"newRequestRatePerMinute\": 30, \"newRequestBurst\": 10, \"maxPendingRequests\": 500, \"pendingStaleAfterHours\": 168, \"supportMessage\": \"\" },\n" +
-                "  \"database\": { \"path\": \"requests.sqlite\", \"busyTimeoutMs\": 5000 },\n" +
-                "  \"routing\": { \"mode\": \"PRIMARY_FALLBACK\", \"providers\": [\"discord\", \"telegram\"] },\n" +
-                "  \"minecraft\": { \"viewPermissionLevel\": 2, \"decisionPermissionLevel\": 3, \"managePermissionLevel\": 4, \"notifyStaff\": true },\n" +
-                "  \"discord\": { \"enabled\": false, \"token\": \"\", \"guildId\": \"\", \"channelId\": \"\", \"dmUserId\": \"\", \"principals\": [] },\n" +
-                "  \"telegram\": { \"enabled\": false, \"token\": \"\", \"chatId\": \"\", \"principals\": [] },\n" +
-                "  \"language\": \"en_us\"\n" +
-                "}\n";
     }
 }

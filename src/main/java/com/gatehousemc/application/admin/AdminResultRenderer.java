@@ -3,6 +3,7 @@ package com.gatehousemc.application.admin;
 import com.gatehousemc.config.ModConfig;
 import com.gatehousemc.domain.WhitelistRequest;
 import com.gatehousemc.i18n.Messages;
+import com.gatehousemc.i18n.StatusName;
 
 import java.util.List;
 
@@ -49,7 +50,7 @@ public final class AdminResultRenderer {
     /** One list row; every element type {@link AdminCommandService} can emit is handled. */
     private static String row(Object item) {
         if (item instanceof WhitelistRequest request) {
-            return shortId(request) + " " + request.status() + " "
+            return shortId(request) + " " + StatusName.of(request.status()) + " "
                     + request.identity().exactUsername() + " attempts=" + request.attemptCount();
         }
         if (item instanceof ModConfig.Principal principal) {
@@ -63,7 +64,7 @@ public final class AdminResultRenderer {
      * id is included so operators can copy it into follow-up commands.
      */
     private static String requestDetail(WhitelistRequest request) {
-        return request.id() + " " + request.status() + " player=" + request.identity().exactUsername()
+        return request.id() + " " + StatusName.of(request.status()) + " player=" + request.identity().exactUsername()
                 + " uuid=" + request.identity().uuid() + " attempts=" + request.attemptCount();
     }
 

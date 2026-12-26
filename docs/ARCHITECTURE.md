@@ -776,6 +776,10 @@ Provider config validation errors disable that provider and surface status, rath
 
 `/gatehouse reload` should restart affected providers safely. Do not change database path on live reload.
 
+`Settings` is the single list of settings. `ConfigLoader`, the default file, `SETTINGS.txt`, `SettingsService` (`/gatehouse config`) and tab completion read it. `ConfigWriter.change` validates the whole file before it writes, and `AdminCommandService` reloads after a change. File access runs on the command worker, never on the server thread. See ADR-025.
+
+`Messages` loads the texts from the jar and puts `lang/<language>.json` on top (`TextFiles`).
+
 ---
 
 ## 15. Server lifecycle

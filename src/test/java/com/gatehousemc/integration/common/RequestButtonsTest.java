@@ -142,6 +142,19 @@ class RequestButtonsTest {
         assertTrue(CallbackActionParser.formatConfirmToken(prompt.token(), requestId).length() <= 64);
     }
 
+    @Test
+    void withoutConfirmationOnePressDecides() {
+        buttons = new RequestButtons(decisions, commands, new ConfirmationStore(() -> now), false);
+        Result result = press(CallbackActionParser.formatPrimary(DecisionAction.APPROVE, requestId), ANNA);
+        assertTrue(result.prompt().isEmpty());
+        assertEquals(RequestStatus.APPROVED, card(result));
+        assertTrue(whitelist.contains("Steve"));
+
+        Result late = press(CallbackActionParser.formatPrimary(DecisionAction.DENY, requestId), BEN);
+        assertEquals(RequestStatus.APPROVED, card(late));
+        assertTrue(whitelist.contains("Steve"));
+    }
+
     private void restart() {
         buttons = new RequestButtons(decisions, commands, new ConfirmationStore(() -> now));
     }

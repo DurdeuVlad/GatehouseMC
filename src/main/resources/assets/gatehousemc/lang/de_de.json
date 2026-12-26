@@ -15,5 +15,6 @@
   "button.view": "Ansehen",
   "staff.new_request": "{0} möchte dem Server beitreten.",
   "staff.waiting_one": "1 Whitelist-Anfrage wartet.",
-  "staff.waiting": "{0} Whitelist-Anfragen warten."
+  "staff.waiting": "{0} Whitelist-Anfragen warten.",
+  "reject.closed": "Dieser Server nimmt gerade keine Whitelist-Anfragen an. Versuche es später erneut."
 }

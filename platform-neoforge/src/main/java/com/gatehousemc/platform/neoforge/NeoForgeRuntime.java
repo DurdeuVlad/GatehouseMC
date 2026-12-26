@@ -36,7 +36,7 @@ public final class NeoForgeRuntime implements AutoCloseable {
     static NeoForgeRuntime start(MinecraftServer server, ModConfig config, Path configDir)
             throws IOException, SQLException {
         return new NeoForgeRuntime(server, GatehouseRuntime.start(config, new NeoForgeVanillaWhitelistAdapter(server),
-                request -> NeoForgeStaff.announce(server, request), configDir.resolve("config.json")));
+                request -> NeoForgeStaff.announce(server, request, config.buttons()), configDir.resolve("config.json")));
     }
 
     static NeoForgeRuntime degraded(MinecraftServer server, ModConfig config) {

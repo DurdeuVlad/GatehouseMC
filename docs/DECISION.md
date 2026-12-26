@@ -244,3 +244,25 @@ This document records the accepted foundational decisions for Whitelist Request 
   - The chat buttons keep running commands directly. On Fabric 26.x the Minecraft client asks the player to confirm. Gatehouse does not work around it, because the screen protects staff from commands hidden in chat.
 - **Rejected:** One branch per Minecraft version, because fixes had to be copied by hand and were not (ADR-023); one jar for 26.1.2 and 26.3, because the store and the server owner both look for an exact version, and a wide range hides breakage.
 - **Consequences:** Building needs Java 25 and Gradle 9.9 or newer; the older targets still compile for Java 21 and 17. Two NeoForge set-ups at once can run out of memory, so builds use `--max-workers=2`. A change to a shared file that has an override must be made in both.
+
+## ADR-025: One list of settings, and texts a server can replace
+
+- **Status:** Accepted (1.6.0)
+- **Context:** Server owners and modpack makers want to change behaviour and wording without code. Settings were read one by one in `ConfigLoader`, explained only in the README, and changed only by editing JSON. Texts were fixed inside the jar.
+- **Decision:**
+  - `Settings` lists every setting once: key, type, default, limits, explanation, and whether a command may change it. The loader, the default file, `SETTINGS.txt`, `/gatehouse config` and tab completion all read that list. `SettingsTest` fails when `ModConfig` or the README has a setting the list lacks, or the other way round.
+  - A change by command parses the whole new file first and writes it only if it is valid, then reloads. Everything else in the file stays, including `${NAME}` placeholders and unknown keys.
+  - Tokens are `SECRET`: commands say only whether one is set. `database.path` and `minecraft.configCommand` are `FILE`, because the first needs a restart and the second is the lock for the command itself.
+  - `lang/<language>.json` holds only the texts a server changed. `lang/defaults/` is a copy for reading, rewritten at every start. A broken file or an unknown key is reported and the original text is used.
+  - Changing settings from Discord or Telegram is refused, whatever the person may do there.
+- **How others do it:** Carpet lists, sets and resets rules by command and can lock them; EssentialsX has a commented file and its own message file.
+- **Rejected:** Moving to TOML, because every server would need a migration; copying all texts into an editable file, because an update could then no longer fix or add a text.
+- **Consequences:** A new setting is one entry in `Settings` plus one field in `ModConfig`. Its default must keep what servers do today.
+
+## ADR-026: Permission mods are asked only after the player has joined
+
+- **Status:** Accepted (1.6.0)
+- **Context:** Minecraft sends the first command list while the player is still joining. On Forge and NeoForge a permission mod may not know the player yet, and an exception at that point ends the login.
+- **Decision:** While the player list does not have the player, Forge and NeoForge use the operator levels. After the login event Gatehouse sends the command list again if the permission mod says something else. A respawn is not a join: the player list still has the player, so the permission mod is asked.
+- **Rejected:** Catching the exception, because it hides real faults; checking whether the player is in the world, because that is also false during a respawn.
+- **Consequences:** Checked with LuckPerms 5.4.102 on Forge 1.20.1, 5.5.85 on NeoForge 26.1.2 and 5.5.87 on 26.3. LuckPerms 5.4.140 for NeoForge 1.21.1 fails by itself on NeoForge 21.1.201, so that pair could not be checked.

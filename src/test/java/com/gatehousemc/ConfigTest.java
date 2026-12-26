@@ -237,7 +237,6 @@ class ConfigTest {
         assertEquals(30, config.requests().newRequestRatePerMinute());
         assertEquals(10, config.requests().newRequestBurst());
         assertEquals(500, config.requests().maxPendingRequests());
-        assertEquals(168, config.requests().pendingStaleAfterHours());
         assertEquals("", config.requests().supportMessage());
     }
 
@@ -261,6 +260,6 @@ class ConfigTest {
                         { "requests": { "attemptCoalesceSeconds": 61 } }
                         """).getAsJsonObject(), configDir));
 
-        assertTrue(error.getMessage().contains("Invalid requests configuration"));
+        assertEquals("requests.attemptCoalesceSeconds must be a whole number from 1 to 60", error.getMessage());
     }
 }
