@@ -17,6 +17,8 @@ Gatehouse turns "you are not whitelisted" into a request your staff can answer. 
 
 Players install nothing. Minecraft's own `whitelist.json` stays in charge, so removing the mod breaks nothing.
 
+**[Read the wiki](https://durdeuvlad.github.io/GatehouseMC/)**: step by step setup for Discord and Telegram, commands and settings.
+
 ## Install
 
 | Minecraft | Loader | Java |
