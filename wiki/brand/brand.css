@@ -26,34 +26,32 @@
   --mono:Mono,Consolas,monospace;
   --cut:none;
   --cut-small:none;
+  --hs:1.16;            /* size of the heading font against the shared layout */
+  --round:.375rem;--round-small:.25rem;
 }
 body .bar,body .foot,body pre,body .search{--ink:#f2f6f9;--soft:#b9c7d2;--link:#9fd0ff;--panel:#3a444d;--raised:#4a5661;--deep:#1c2127;--mark:#ffc53d;--on-mark:#221a05;color:var(--ink)}
 body .bar{background:var(--iron)}
 /* the lower end of the iron gate */
 body .bar::after{content:"";position:absolute;left:0;right:0;top:100%;height:.9375rem;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='15'%3E%3Cpath fill='%232a3138' d='M11 0h8v8l-4 7-4-7z'/%3E%3C/svg%3E") 0 0/30px 15px repeat-x}
-body .foot{background:var(--iron);margin-top:1.875rem;position:relative}
+body .foot{background:var(--iron);position:relative}
 /* battlements */
 body .foot::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:1.125rem;background:repeating-linear-gradient(90deg,var(--iron) 0 34px,transparent 34px 58px)}
 body pre{background:var(--iron)}
 body .search{background:var(--iron)}
 h1,h2,h3{letter-spacing:-.005em}
-body .top h1{font-size:clamp(2.625rem,5vw,4rem);line-height:.98}
-body .home b,body .home{font-size:1.875rem}
 body :is(.card,.answer,.admonition,.next a){background:var(--raised);box-shadow:0 4px 0 var(--ledge)}
 body .admonition-title{color:var(--mark)}
 body :is(.button,.links .get){font-weight:700;box-shadow:0 3px 0 rgb(0 0 0/.35)}
 body .button.quiet{background:var(--raised);box-shadow:0 3px 0 var(--ledge)}
-body .side{padding-top:1.75rem}
 body .side [aria-current]{box-shadow:inset 4px 0 var(--mark)}
-body .toc{padding-top:2.75rem}
-body th{background:var(--panel)}
-body td{border-bottom-color:#b9cbd9}body .setting{border-bottom-color:#b9cbd9}
-body .text .setting h3 code{background:none;padding:0;font-size:1.0625rem}
 body .text .setting h3{font-family:var(--mono)}
-code{font-size:.9em}
 body .shot img{border:5px solid #fbfdff;box-shadow:0 4px 0 var(--ledge)}
-body .frame{padding-top:0}
-body .text h2{font-size:2.375rem}
+body :is(.card,.answer,.admonition,.next a){border-color:transparent}
+body .scroll{background:var(--raised);border-color:var(--ledge)}
+body code{background:var(--raised)}body pre code{background:none}
+body .side a[aria-current]{background:var(--raised);box-shadow:inset 3px 0 var(--mark)}
+body .foot{margin-top:3rem}
+body .side,body .toc{padding-top:3.5rem}body .frame .top{padding-top:3.5rem}
 
 /* The game: chat, and the screen of a refused player */
 .chat,.line{background:rgb(20 24 28/.95);color:#fff;font:.9375rem/1.65 Game,var(--mono);padding:.875rem 1rem;margin:1rem 0;max-width:58em;overflow-wrap:anywhere}
