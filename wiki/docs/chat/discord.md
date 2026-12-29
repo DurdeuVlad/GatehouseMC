@@ -40,7 +40,7 @@ Choose a channel that only your staff can see. A request shows the name and the 
 
 ## Approve from your phone
 
-Press a button, then **Confirm**. The second press is there because phones live in pockets. If you do not want it:
+Press a button, then **Confirm**. To decide with one press:
 
 ```text
 /gatehouse config set buttons.confirm false
@@ -48,7 +48,7 @@ Press a button, then **Confirm**. The second press is there because phones live 
 
 The commands work in Discord too, as `/gatehouse approve`, `/gatehouse requests` and so on. Only [settings](../servers/settings.md) cannot be changed from there.
 
-## Make it louder, or prettier
+## Ping a role, colour the card
 
 | You want | Command |
 |---|---|
@@ -71,4 +71,4 @@ Run `/gatehouse setup discord` again and enter the new code in the new channel.
 | `/gatehouse` does not show up in Discord | Add the bot with the link of the setup command. Restart Discord if it still shows the old list |
 | "I cannot write in this channel" | Allow the bot to see the channel and to send messages. Use a normal text channel. The code still works |
 | "That code is not valid any more" | Get a new one with `/gatehouse setup discord` |
-| Discord was down | Do nothing. Gatehouse connects again by itself and sends what was waiting |
+| Discord was down | Gatehouse connects again by itself and sends what was waiting |

@@ -30,69 +30,69 @@
 body .bar,body .foot,body pre,body .search{--ink:#f2f6f9;--soft:#b9c7d2;--link:#9fd0ff;--panel:#3a444d;--raised:#4a5661;--deep:#1c2127;--mark:#ffc53d;--on-mark:#221a05;color:var(--ink)}
 body .bar{background:var(--iron)}
 /* the lower end of the iron gate */
-body .bar::after{content:"";position:absolute;left:0;right:0;top:100%;height:15px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='15'%3E%3Cpath fill='%232a3138' d='M11 0h8v8l-4 7-4-7z'/%3E%3C/svg%3E") 0 0/30px 15px repeat-x}
-body .foot{background:var(--iron);margin-top:30px;position:relative}
+body .bar::after{content:"";position:absolute;left:0;right:0;top:100%;height:.9375rem;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='15'%3E%3Cpath fill='%232a3138' d='M11 0h8v8l-4 7-4-7z'/%3E%3C/svg%3E") 0 0/30px 15px repeat-x}
+body .foot{background:var(--iron);margin-top:1.875rem;position:relative}
 /* battlements */
-body .foot::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:18px;background:repeating-linear-gradient(90deg,var(--iron) 0 34px,transparent 34px 58px)}
+body .foot::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:1.125rem;background:repeating-linear-gradient(90deg,var(--iron) 0 34px,transparent 34px 58px)}
 body pre{background:var(--iron)}
 body .search{background:var(--iron)}
 h1,h2,h3{letter-spacing:-.005em}
-body .top h1{font-size:clamp(42px,5vw,64px);line-height:.98}
-body .home b,body .home{font-size:30px}
+body .top h1{font-size:clamp(2.625rem,5vw,4rem);line-height:.98}
+body .home b,body .home{font-size:1.875rem}
 body :is(.card,.answer,.admonition,.next a){background:var(--raised);box-shadow:0 4px 0 var(--ledge)}
 body .admonition-title{color:var(--mark)}
 body :is(.button,.links .get){font-weight:700;box-shadow:0 3px 0 rgb(0 0 0/.35)}
 body .button.quiet{background:var(--raised);box-shadow:0 3px 0 var(--ledge)}
-body .side{background:var(--panel);padding-top:28px}
+body .side{padding-top:1.75rem}
 body .side [aria-current]{box-shadow:inset 4px 0 var(--mark)}
-body .toc{padding-top:44px}
+body .toc{padding-top:2.75rem}
 body th{background:var(--panel)}
 body td{border-bottom-color:#b9cbd9}body .setting{border-bottom-color:#b9cbd9}
-body .text .setting h3 code{background:none;padding:0;font-size:17px}
+body .text .setting h3 code{background:none;padding:0;font-size:1.0625rem}
 body .text .setting h3{font-family:var(--mono)}
 code{font-size:.9em}
 body .shot img{border:5px solid #fbfdff;box-shadow:0 4px 0 var(--ledge)}
 body .frame{padding-top:0}
-body .text h2{font-size:38px}
+body .text h2{font-size:2.375rem}
 
 /* The game: chat, and the screen of a refused player */
-.chat,.line{background:rgb(20 24 28/.95);color:#fff;font:15px/1.65 Game,var(--mono);padding:14px 16px;margin:16px 0;max-width:58em;overflow-wrap:anywhere}
-.chat .cmd{background:#000;margin:-14px -16px 10px;padding:9px 16px}
-.chat .cmd:last-child{margin-bottom:-14px}
+.chat,.line{background:rgb(20 24 28/.95);color:#fff;font:.9375rem/1.65 Game,var(--mono);padding:.875rem 1rem;margin:1rem 0;max-width:58em;overflow-wrap:anywhere}
+.chat .cmd{background:#000;margin:-.875rem -1rem .625rem;padding:.5625rem 1rem}
+.chat .cmd:last-child{margin-bottom:-.875rem}
 :is(.chat,.line,.screen) :is(b,i,label){font-style:normal;font-weight:400}
 .gold,.s-PENDING{color:#ffb52b}.green,.Approve,.s-APPROVED{color:#5cf06f}.Deny,.s-DENIED,.s-BLOCKED{color:#ff7272}.Block,.Undo,.Reopen{color:#c9ced3}.View{color:#62eaff}.white{color:#fff}
-.screen{background:linear-gradient(rgb(14 18 16/.62),rgb(14 18 16/.62)),radial-gradient(circle at 20% 20%,#6b4a37,transparent 45%),radial-gradient(circle at 85% 70%,#2e5a48,transparent 55%),#26332d;color:#fff;font:15px/1.6 Game,var(--mono);text-align:center;padding:26px clamp(14px,5vw,60px);margin:16px 0;max-width:860px;text-wrap:balance}
-.screen p{margin:0 0 16px}.screen .fail{color:#d5d9d6}
-.screen .back{display:inline-block;background:#717171;border:2px solid #000;box-shadow:inset 2px 2px #a9a9a9,inset -2px -2px #565656;padding:7px clamp(14px,5vw,64px)}
-.message{margin:18px 0;max-width:34em}
-.message>div{background:#2b2d31;color:#e4e6ea;padding:16px 18px;font-size:15.5px;line-height:1.55;overflow-wrap:anywhere}
+.screen{background:linear-gradient(rgb(14 18 16/.62),rgb(14 18 16/.62)),radial-gradient(circle at 20% 20%,#6b4a37,transparent 45%),radial-gradient(circle at 85% 70%,#2e5a48,transparent 55%),#26332d;color:#fff;font:.9375rem/1.6 Game,var(--mono);text-align:center;padding:1.625rem clamp(.875rem,5vw,3.75rem);margin:1rem 0;text-wrap:balance}
+.screen p{margin:0 0 1rem}.screen .fail{color:#d5d9d6}
+.screen .back{display:inline-block;background:#717171;border:2px solid #000;box-shadow:inset 2px 2px #a9a9a9,inset -2px -2px #565656;padding:.4375rem clamp(.875rem,5vw,4rem)}
+.message{margin:1.125rem 0;max-width:34em}
+.message>div{background:#2b2d31;color:#e4e6ea;padding:1rem 1.125rem;font-size:.9688rem;line-height:1.55;overflow-wrap:anywhere}
 .message b{display:block;color:#fff}
-.message span{display:inline-block;margin:12px 8px 0 0;padding:6px 16px;color:#fff;font-weight:600;background:#4e5058}
+.message span{display:inline-block;margin:.75rem .5rem 0 0;padding:.375rem 1rem;color:#fff;font-weight:600;background:#4e5058}
 .message .approve{background:#24803f}.message .deny{background:#c93a3f}
-.message figcaption{color:var(--soft);font-size:15px;margin-top:8px}
+.message figcaption{color:var(--soft);font-size:.9375rem;margin-top:.5rem}
 
 /* Front page: you decide */
-.hall{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,60px);align-items:center;max-width:1320px;margin:auto;padding:clamp(40px,5vw,70px) clamp(16px,3.4vw,48px) 10px}
-.hall h1{font-size:clamp(50px,6.4vw,92px);line-height:.88}
-.hall .say>p{font-size:19px;max-width:30em}
-.hall .go{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}
-.hall .button{padding:13px 22px}
-.hall .say .for{font-size:15.5px;color:var(--soft)}
+.hall{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(1.25rem,4vw,3.75rem);align-items:center;padding:clamp(2.5rem,5vw,4.375rem) var(--gut) .625rem}
+.hall h1{font-size:clamp(3.125rem,6.4vw,5.75rem);line-height:.88}
+.hall .say>p{font-size:1.1875rem;max-width:30em}
+.hall .go{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.5rem 0}
+.hall .button{padding:.8125rem 1.375rem}
+.hall .say .for{font-size:.9688rem;color:var(--soft)}
 .watch{background:var(--iron);box-shadow:0 6px 0 var(--ledge)}
 .watch>input{position:absolute;opacity:0;pointer-events:none}
 .view{position:relative;aspect-ratio:16/9;overflow:hidden}
 .view img{display:block;width:100%;height:100%;object-fit:cover}
 .view .closed{position:absolute;inset:0;transition:transform .7s cubic-bezier(.6,0,.3,1),filter .4s}
-.line{margin:0;padding:14px 16px;font-size:14px;max-width:none;min-height:3.9em}
+.line{margin:0;padding:.875rem 1rem;font-size:.875rem;max-width:none;min-height:3.9em}
 .line p,.reads p{margin:0}
-.line label{cursor:pointer;padding:6px 2px;white-space:nowrap}.line label:hover{text-decoration:underline}
-.reads{background:var(--raised);padding:16px 20px 20px;min-height:8.4em;font-size:17px}
-.reads h2{font-size:24px;margin-bottom:4px}
+.line label{cursor:pointer;padding:.375rem 2px;white-space:nowrap}.line label:hover{text-decoration:underline}
+.reads{background:var(--raised);padding:1rem 1.25rem 1.25rem;min-height:8.4em;font-size:1.0625rem}
+.reads h2{font-size:1.5rem;margin-bottom:.25rem}
 .watch :is(.on-wait,.on-yes,.on-no,.on-never){display:none}
 #d-wait:checked~* .on-wait,#d-yes:checked~* .on-yes,#d-no:checked~* .on-no,#d-never:checked~* .on-never{display:block}
 #d-yes:checked~.view .closed{transform:translateY(-101%)}
 #d-no:checked~.view .closed{filter:saturate(.35) brightness(.8)}
 #d-never:checked~.view .closed{filter:grayscale(1) brightness(.5)}
 #d-wait:focus-visible~.line,#d-yes:focus-visible~.line,#d-no:focus-visible~.line,#d-never:focus-visible~.line{outline:3px solid #ffc53d;outline-offset:-3px}
-@media(max-width:860px){.hall{grid-template-columns:minmax(0,1fr);padding-top:34px}}
-@media(max-width:560px){.chat,.line,.screen{font-size:13.5px}.line{min-height:6em}.reads{min-height:10.5em}}
+@media(max-width:860px){.hall{grid-template-columns:minmax(0,1fr);padding-top:2.125rem}}
+@media(max-width:560px){.chat,.line,.screen{font-size:.8438rem}.line{min-height:6em}.reads{min-height:10.5em}}

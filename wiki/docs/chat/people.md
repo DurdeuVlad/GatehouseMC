@@ -61,4 +61,4 @@ Keep the entries that are already there. Somebody with several roles gets the st
 /gatehouse reload
 ```
 
-The last manager cannot be removed from inside the chat, so nobody locks everybody out by accident. In the game it works.
+The last manager can only be removed in the game, not from inside the chat.

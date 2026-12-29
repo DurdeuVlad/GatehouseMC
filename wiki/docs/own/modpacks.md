@@ -6,7 +6,7 @@ keywords: [modpack, server pack, license, defaults, config, ship, preset]
 
 You may put Gatehouse into any modpack or server pack. The license is MIT.
 
-It belongs into the **server pack**. Players do not need it, and it adds no blocks, items or recipes.
+It belongs into the **server pack**. Players do not need it.
 
 ## Ship your settings
 
@@ -14,8 +14,8 @@ Put these into the server pack:
 
 | File | What for |
 |---|---|
-| `config/gatehousemc/config.json` | Settings. Write down only what you want to change. Everything else has its default |
-| `config/gatehousemc/lang/en_us.json` | Your own texts. Again, only the ones you change |
+| `config/gatehousemc/config.json` | Settings. Write down only what you change |
+| `config/gatehousemc/lang/en_us.json` | Your own texts, only those you change |
 
 For example a `config.json` that lets operators of level 2 decide and takes at most 50 requests:
 
@@ -34,8 +34,8 @@ Gatehouse does nothing while the whitelist is off. Set `white-list=true` in the 
 
 ## Beside other mods
 
-Its libraries for the database and for Discord are private, so they do not clash with the ones other mods bring. It was tested on a server beside 192 other mods. The code for Discord and Telegram is only loaded when a server owner switches it on.
+Its libraries do not clash with those of other mods. It was tested on a server beside 192 other mods. The code for Discord and Telegram is only loaded when it is switched on.
 
 ## For hosts
 
-`"configCommand": false` under `minecraft` in the file switches off changes by command. The file is then the only way.
+`"configCommand": false` under `minecraft` in the file switches off changes by command.

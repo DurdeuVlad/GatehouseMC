@@ -27,7 +27,7 @@ Open the request again first, then approve:
 /gatehouse approve Alex_Builds
 ```
 
-Without the first line you get this answer:
+Otherwise you get this answer:
 
 {{ chat("/gatehouse approve Alex_Builds", "Cannot approve Alex_Builds because request 825773fa is DENIED. Use /gatehouse reopen Alex_Builds first when applicable.") }}
 

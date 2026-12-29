@@ -40,7 +40,7 @@ When each one appears is on [What the player reads](../staff/player.md).
 
 {{ all_texts("staff.", "button.", "status.name.") }}
 
-There are {{ text_count() }} texts in all. Type `/gatehouse config get text.` and press Tab to see their names. `/gatehouse config list text` shows the ones you changed. When it says "No requests found", you have not changed any.
+There are {{ text_count() }} texts in all. Type `/gatehouse config get text.` and press Tab to see their names. `/gatehouse config list text` shows the ones you changed. "No requests found" means that you changed none.
 
 ## In a file
 
