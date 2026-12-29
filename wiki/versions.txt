@@ -1,0 +1,88 @@
+# The page "Version history" (/history/) is made from this file, newest version first.
+#
+#   = version | date | Minecraft versions        leave the date empty before the release:
+#                                                the version stays hidden until its tag exists
+#   ~ one sentence about it       & what a player has to do, such as "Server and players need it."
+#   + new     * changed     ! fixed, so the versions below can still have it
+#   ? above the first version: a problem the newest version still has
+#
+#   [1.20.1]       right after the sign: only on this Minecraft version
+#   [since 1.2.0]  versions before 1.2.0 did not have this problem
+#   | nolink       at the end of a = line: GitHub shows no release page for it
+#
+# Facts come from the release notes. Write for players, in plain words.
+
+name Gatehouse
+main 1.21.1 1.20.1 26.1.2 26.3
+before Older Minecraft versions with Fabric (1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4, 1.20.4, 1.20.6, 1.21.4) stay on 1.0.3.
+
+? [26.3 26.1.2 1.21.1 1.20.1] `/gatehouse admin add discord role:<id> decide` can't be typed in the game. It works in Discord and in `config.json`.
+? [26.3 26.1.2 1.21.1 1.20.1] For a player who is already approved, `approve` tells you to use `reopen`. Only `undo` works.
+? [26.3 26.1.2 1.21.1 1.20.1] `config list text` says "No requests found" when you have not changed a text.
+? [1.21.4 1.20.6 1.20.4 1.19.4 1.19.2 1.18.2 1.17.1 1.16.5 1.15.2 1.14.4] Telegram is shown as connecting for the first 20 seconds.
+
+= 1.6.1 | 2026-12-28 | 26.3 26.1.2 1.21.1 1.20.1
++ Telegram is ready at once. Before, it took 20 seconds.
+! The Telegram bot went deaf when its connection died without a sign.
+! With `FANOUT`, a chat that was still connecting missed new requests for good.
+
+= 1.6.0 | 2026-12-26 | 26.3 26.1.2 1.21.1 1.20.1
+~ With LuckPerms on NeoForge 1.21.1, use LuckPerms 5.4.150.
++ `/gatehouse config` shows and changes every setting in the game.
++ Your own texts and colors, and your own layout for the request message.
++ Stop taking requests for a while, and ignore names.
++ More options for staff. Mention a role on Discord, or write to a topic or silently on Telegram.
++ `SETTINGS.txt` explains every setting next to the config file.
+
+= 1.5.0 | 2026-12-25 | 26.3 26.1.2 1.21.1 1.20.1
+~ The first version for Minecraft 26.1.2 and 26.3.
+
+= 1.4.0 | 2026-12-25 | 1.21.1 1.20.1
++ [1.20.1] Fabric is supported too.
+! [since 1.3.0] On Fabric, an update from 1.2 or older started with an empty list of requests.
+
+= 1.3.1 | 2026-12-22 | 1.21.1 1.20.1
++ A log of who changed access, and the last manager can't be removed.
+! A request got stuck when nobody confirmed it.
+! Deleting a message marked the whole chat as broken.
+! People with several roles did not always get their rights.
+
+= 1.3.0 | 2026-12-22 | 1.21.1 1.20.1
++ Buttons in the game chat for staff.
++ `/gatehouse setup discord` and `/gatehouse setup telegram`.
++ A `status` in plain words, LuckPerms permissions, six languages.
++ Lost connections come back by themselves, and Telegram has an undo button.
++ Works with proxies and Geyser.
+! The game crashed next to mods that ship SQLite, Kotlin or OkHttp, such as GriefLogger.
+
+= 1.2.2 | 2026-10-26 | 1.21.1 1.20.1
+! On Forge and NeoForge `/gatehouse requests` only showed a number.
+! Answers in Discord and Telegram left out lines.
+! After an error while saving, new requests were not kept until a restart.
+
+= 1.2.1 | 2026-09-28 | 1.21.1 1.20.1
+! Stopping the server hung on Discord or Telegram.
+
+= 1.2.0 | 2026-09-19 | 1.21.1
+~ Only for NeoForge.
++ One command, `/gatehouse`, in the game, Discord and Telegram.
++ Limits against floods, and a guided setup.
+
+= 1.1.0 | 2026-09-13 | 1.21.1 1.20.1
++ [1.21.1] NeoForge is supported.
++ [1.20.1] Forge is supported.
+
+= 1.0.3 | 2026-09-13 | 1.21.4 1.21.1 1.20.6 1.20.4 1.19.4 1.19.2 1.18.2 1.17.1 1.16.5 1.15.2 1.14.4
+~ For Minecraft 1.21.1 it came out on 13 September, for the ten others on 26 December.
+! [1.20.4 1.19.4 1.19.2 1.18.2 1.17.1 1.16.5 1.15.2 1.14.4] It did not start on Java 17.
+! [1.21.4 1.20.6 1.20.4 1.19.4 1.19.2 1.18.2 1.17.1 1.16.5 1.15.2 1.14.4] Switching Discord on turned the whole mod off.
+! [1.21.1] With `online-mode=true`, a joining player crashed the server.
+
+= 1.0.2 | 2026-09-12 | 1.21.4 1.21.1 1.20.6 1.20.4 1.20.1 1.19.4 1.19.2 1.18.2 1.17.1 1.16.5 1.15.2 1.14.4
+! Discord did not start because files were missing.
+
+= 1.0.1 | 2026-09-10 | 1.21.4 1.21.1 1.20.6 1.20.4 1.20.1 1.19.4 1.19.2 1.18.2 1.17.1 1.16.5 1.15.2 1.14.4
+! It did not start on older versions of Fabric.
+
+= 1.0.0 | 2026-09-09 | 1.21.4 1.21.1 1.20.6 1.20.4 1.20.1 1.19.4 1.19.2 1.18.2 1.17.1 1.16.5 1.15.2 1.14.4
++ The first version: players ask to join, staff answer in Discord, Telegram or the game.
