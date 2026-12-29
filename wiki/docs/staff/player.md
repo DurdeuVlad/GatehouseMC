@@ -20,11 +20,15 @@ The team has not decided yet.
 
 ## Denied
 
+{{ picture("denied", "Not today. Tomorrow the gate can be asked again.", "A player walks away from the closed gate of a castle at sunset") }}
+
 {{ screen("Your whitelist request was denied. You may request again in 23h 54m. Contact a server administrator if you need an earlier review.") }}
 
 After that time, the next try sends a new request.
 
 ## Blocked
+
+{{ picture("blocked", "No more knocking for this one.", "A player with a block of TNT turns away from the closed gate in the rain") }}
 
 {{ screen("reject.blocked", "Griefer_99") }}
 

@@ -8,6 +8,8 @@ Gatehouse has limits from the start. Most servers never need this page.
 
 ## Ignore names
 
+{{ picture("bots", "They all want in, and nobody is behind them.", "A crowd of grey figures without faces stands in front of the closed gate") }}
+
 Some programs look for open servers and try to join each one, always with the same name. Take them out. `*` stands for any characters:
 
 ```text

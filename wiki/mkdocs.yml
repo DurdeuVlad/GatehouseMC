@@ -19,7 +19,7 @@ extra:
     name: Gatehouse
     theme_colour: "#2a3138"
     heading_font: fonts/grenze-700.woff2
-    picture: shots/02-knock.webp
+    picture: pictures/gate-closed.webp
     search_hint: approve, Discord bot, Bedrock...
     runs_on: "Server-side mod for Minecraft 1.20.1, 1.21.1, 26.1.2 and 26.3, on Fabric, NeoForge and Forge. Players install nothing."
     download: https://www.curseforge.com/minecraft/mc-mods/gatehousemc

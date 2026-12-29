@@ -13,6 +13,8 @@ keywords: [undo, unban, wrong person approved, accidentally, reopen, unblock, mi
 
 In the chat, the lines of `/gatehouse requests all` have buttons for this.
 
+{{ picture("undo", "The gate comes down again, but whoever is inside stays inside.", "A player stands inside while a second one lowers the gate behind them") }}
+
 !!! warning "Undo does not throw anybody out"
     A player who is online stays online until they leave. To end it now, add the command of the game: `/kick Alex_Builds`.
 

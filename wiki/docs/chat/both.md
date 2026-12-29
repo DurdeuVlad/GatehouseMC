@@ -19,6 +19,8 @@ The second line gives the order. Turn it around to make Telegram the first one.
 
 ## Every request in both
 
+{{ picture("two-ways", "One request, two messengers.", "Two messengers with letters run out of the open gate in different directions") }}
+
 ```text
 /gatehouse config set routing.mode FANOUT
 ```

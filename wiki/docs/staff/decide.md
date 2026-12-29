@@ -8,6 +8,8 @@ When somebody who is not on the whitelist tries to join, everybody on the team w
 
 {{ chat("Alex_Builds wants to join the server. [Approve] [Deny] [Block]") }}
 
+{{ picture("watchroom", "Somebody is at the gate, and the team decides.", "A player looks down from the window of a gatehouse at another player waiting on the road") }}
+
 Click, or type it. In the server console leave out the slash.
 
 ```text
