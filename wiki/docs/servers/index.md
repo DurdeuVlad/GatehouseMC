@@ -9,17 +9,15 @@ keywords: [install, setup, download, requirements, fabric api, update, remove, w
 3. Set `white-list=true` in `server.properties`.
 4. Start the server.
 
-That is all. Players install nothing.
-
 ## Try it
 
 Ask a friend who is not on the whitelist to connect. You need to be online as an operator of level 3 or higher.
 
 {{ chat("Alex_Builds wants to join the server. [Approve] [Deny] [Block]") }}
 
-Click **[Approve]**, and let them connect again. Nobody around? `/gatehouse status` should answer "Gatehouse 1.6.1 is working."
+Click **[Approve]**, and let them connect again. `/gatehouse status` should answer "Gatehouse 1.6.1 is working."
 
-Operators are never asked. The game lets them in without the whitelist.
+Operators get in without the whitelist.
 
 ## Then, if you like
 
@@ -29,7 +27,7 @@ Operators are never asked. The game lets them in without the whitelist.
 
 ## Update
 
-Stop the server, replace the file, start it. Requests, decisions, settings and your own texts stay. The same is true when you move to a newer Minecraft version: keep the folder `config/gatehousemc`.
+Stop the server, replace the file, start it. Requests, decisions, settings and your own texts stay. When you move to a newer Minecraft version, keep the folder `config/gatehousemc`.
 
 ## Remove
 

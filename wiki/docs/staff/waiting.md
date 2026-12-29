@@ -42,7 +42,7 @@ When you join, the chat tells you how many players are waiting:
 
 Requests stay through a restart. If you want them on your phone, connect [Discord](../chat/discord.md) or [Telegram](../chat/telegram.md).
 
-To switch the messages in the game off, for example because everything runs through Discord:
+To switch the messages in the game off:
 
 ```text
 /gatehouse config set minecraft.notifyStaff false

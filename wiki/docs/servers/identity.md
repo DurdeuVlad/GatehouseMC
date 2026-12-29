@@ -4,8 +4,6 @@ description: What an approval is worth, and how it works behind Velocity or Geys
 keywords: [online-mode, cracked, uuid, velocity, bungeecord, geyser, floodgate, bedrock, impersonate, verified]
 ---
 
-Gatehouse puts exactly that player on the whitelist that the server saw. That works in all these cases:
-
 | Your server | What the request says | What an approval means |
 |---|---|---|
 | **`online-mode=true`** | Verified Minecraft account | This account, also after a new name |
@@ -16,7 +14,7 @@ Gatehouse puts exactly that player on the whitelist that the server saw. That wo
 In the chat, point at the name of the player to read it.
 
 !!! warning "With online-mode=false a name proves nothing"
-    The game does not check who a name belongs to. If you approve `Alice`, anybody who joins as `Alice` gets in. Gatehouse cannot change that. Use a mod with a password for each player, or `online-mode=true`.
+    If you approve `Alice`, anybody who joins as `Alice` gets in. Use a mod with a password for each player, or `online-mode=true`.
 
 ## Bedrock names
 

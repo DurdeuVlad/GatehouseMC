@@ -23,4 +23,4 @@ For Fabric on 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4, 1.20.4, 1.
 
 ## Can I have it in a modpack with client files?
 
-Yes. It is made for the server and does nothing on the computer of a player who joins one.
+Yes. It does nothing on the computer of a player.

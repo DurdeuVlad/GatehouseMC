@@ -56,4 +56,4 @@ After `admin add` and `admin remove`, run `/gatehouse reload`.
 | `/gatehouse config remove <setting> <entry>` | Take one entry out of a list |
 | `/gatehouse reload` | Read the file again after you edited it |
 
-Who may use what is on [Permissions](../servers/permissions.md).
+[Who may use what](../servers/permissions.md)

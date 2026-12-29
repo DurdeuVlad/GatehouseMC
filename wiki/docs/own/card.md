@@ -21,9 +21,9 @@ The normal message shows everything Gatehouse knows. If that is too much, write 
 | `{uuid}` | UUID |
 | `{id}` | Number of the request |
 
-A line whose fields are all empty is left out. That is why "Decided by" does not appear before somebody has decided.
+A line whose fields are all empty is left out.
 
-If your server runs with `online-mode=false`, keep `{identity}`. It reminds your team that the name is not checked.
+If your server runs with `online-mode=false`, keep `{identity}`. It says that the name is not checked.
 
 ## The words for the status
 

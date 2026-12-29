@@ -8,7 +8,7 @@ keywords: [translation, german, spanish, french, russian, chinese, portuguese, r
 /gatehouse config set language de_de
 ```
 
-One language counts for everybody on the server. It does not follow the language of each player.
+One language counts for everybody on the server.
 
 {{ language_table() }}
 
@@ -26,4 +26,4 @@ The first line and the button come from the game of the player, in their languag
 /gatehouse config set language pl_pl
 ```
 
-Lines that are missing are shown in English, so you can start with the ones that begin with `reject.`. Would others like it too? [Send it to us on GitHub](https://github.com/DurdeuVlad/GatehouseMC/issues).
+Missing lines are shown in English. What players read begins with `reject.`. You can [send us your language on GitHub](https://github.com/DurdeuVlad/GatehouseMC/issues).

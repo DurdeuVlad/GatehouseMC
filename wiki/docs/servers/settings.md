@@ -4,7 +4,7 @@ description: What every setting does, and its default.
 keywords: [config, configuration, config.json, options, default, change]
 ---
 
-There are {{ setting_count() }} settings, and a new server needs none of them. Change one in the game or the console:
+There are {{ setting_count() }} settings. Change one in the game or the console:
 
 ```text
 /gatehouse config set requests.denialCooldownMinutes 60

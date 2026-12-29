@@ -4,7 +4,7 @@ description: Every message on the screen of a player who could not join, and wha
 keywords: [not whitelisted, request submitted, pending, denied, blocked, cannot join, failed to connect, message]
 ---
 
-Players install nothing. They see the normal screen of the game, with one of these texts. All of them [can be reworded](../own/texts.md).
+All these texts [can be changed](../own/texts.md).
 
 ## First try
 
@@ -41,7 +41,7 @@ No more requests from this name.
 | This server is not taking whitelist requests right now. | The owner [switched new requests off](../servers/bots.md#take-no-new-requests) |
 | You are not whitelisted on this server. | The name is on the [list of names to ignore](../servers/bots.md#ignore-names) |
 | Gatehouse is receiving too many new whitelist requests. | Many new players in the same minute. Try again in a moment |
-| Gatehouse already has the maximum number of pending whitelist requests. | The list is full. Somebody on the team has to work through it |
+| Gatehouse already has the maximum number of pending whitelist requests. | The list is full. The team has to work through it |
 | The Gatehouse whitelist request service is temporarily unavailable. | Something is wrong on the server. The team sees more with `/gatehouse status` |
 
 ## Tell them where to find you

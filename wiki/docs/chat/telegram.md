@@ -57,4 +57,4 @@ The number of a topic is in the link to a message of that topic: in `t.me/c/1234
 | Pressing a button says "Not authorized" | This person may not decide yet. [Add them](people.md) |
 | "That code is not valid any more" | Get a new link with `/gatehouse setup telegram` |
 | The group got new features and requests stopped | Telegram can give a group a new number when it grows. Run `/gatehouse setup telegram` again |
-| Telegram was down | Do nothing. Gatehouse connects again by itself and sends what was waiting |
+| Telegram was down | Gatehouse connects again by itself and sends what was waiting |

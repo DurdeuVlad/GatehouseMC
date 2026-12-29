@@ -19,7 +19,7 @@ For moderators who may decide, but not change settings. Replace `moderator` with
 /lp group moderator permission set gatehousemc.decide true
 ```
 
-The file of LuckPerms matters on NeoForge 1.21.1: [use 5.4.150](../faq.md#luckperms-turns-everybody-away).
+On NeoForge 1.21.1, [use LuckPerms 5.4.150](../faq.md#luckperms-turns-everybody-away).
 
 ## Without a permission mod
 

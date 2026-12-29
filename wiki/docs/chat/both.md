@@ -15,7 +15,7 @@ This is the default. A request goes to the first chat that works. If Discord is 
 /gatehouse config set routing.providers discord telegram
 ```
 
-The second line gives the order. Turn it around to make Telegram the first one.
+The second line gives the order.
 
 ## Every request in both
 
@@ -33,4 +33,4 @@ Whoever answers first decides. The message in the other chat then shows the deci
 /gatehouse config set routing.providers telegram
 ```
 
-Messages in the game are separate from all this. They always come, unless you [switch them off](../staff/waiting.md#you-were-not-online).
+Messages in the game always come, unless you [switch them off](../staff/waiting.md#you-were-not-online).
