@@ -66,3 +66,5 @@ nav:
       - Other languages: own/language.md
       - The request message: own/card.md
       - For modpack makers: own/modpacks.md
+  - Versions:
+      - Version history: history.md
