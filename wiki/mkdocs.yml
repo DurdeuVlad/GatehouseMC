@@ -1,0 +1,68 @@
+# Gatehouse wiki. How it is built: README.md in this folder.
+site_name: Gatehouse Wiki
+site_description: Turn "You are not whitelisted" into a request your staff can answer in game, on Discord or on Telegram. How to install and use the mod Gatehouse.
+site_url: https://durdeuvlad.github.io/GatehouseMC/
+docs_dir: docs
+site_dir: site
+strict: true
+
+theme:
+  name: null
+  custom_dir: shell/theme
+  static_templates: [404.html]
+
+hooks: [shell/hooks.py]
+
+extra:
+  data_module: gatehouse_data.py
+  brand:
+    name: Gatehouse
+    theme_colour: "#2a3138"
+    heading_font: fonts/grenze-700.woff2
+    picture: pictures/gate-closed.webp
+    search_hint: approve, Discord bot, Bedrock...
+    runs_on: "Server-side mod for Minecraft 1.20.1, 1.21.1, 26.1.2 and 26.3, on Fabric, NeoForge and Forge. Players install nothing."
+    download: https://www.curseforge.com/minecraft/mc-mods/gatehousemc
+    source: https://github.com/DurdeuVlad/GatehouseMC
+    issues: https://github.com/DurdeuVlad/GatehouseMC/issues
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: "#"
+      toc_depth: 2-3
+
+validation:
+  links:
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - At the gate:
+      - Let a player in: staff/decide.md
+      - Who is waiting: staff/waiting.md
+      - Changed your mind?: staff/undo.md
+      - What the player reads: staff/player.md
+      - All commands: staff/commands.md
+      - Questions and problems: faq.md
+  - Discord and Telegram:
+      - Connect Discord: chat/discord.md
+      - Connect Telegram: chat/telegram.md
+      - Who may decide there: chat/people.md
+      - Use both: chat/both.md
+  - Run a server:
+      - Install it: servers/index.md
+      - Which file do I need?: servers/versions.md
+      - Permissions: servers/permissions.md
+      - Bots and floods: servers/bots.md
+      - Offline mode, proxies, Bedrock: servers/identity.md
+      - Data, backups, moving: servers/data.md
+      - All settings: servers/settings.md
+  - Make it your own:
+      - Change the texts: own/texts.md
+      - Other languages: own/language.md
+      - The request message: own/card.md
+      - For modpack makers: own/modpacks.md
