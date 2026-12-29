@@ -1,0 +1,32 @@
+{% extends "main.html" %}
+{% block kind %}wide{% endblock %}
+{% block hero %}
+<section class="hall">
+  <div class="say">
+    <h1>Somebody is at the gate.</h1>
+    <p>Your server has a whitelist. Gatehouse turns "You are not whitelisted" into a request, and your staff answer it with one click: in the game, on Discord or on Telegram.</p>
+    <p class="go"><a class="button" href="{{ 'servers/'|url }}">Install it</a><a class="button quiet" href="{{ 'chat/discord/'|url }}">Connect Discord</a></p>
+    <p class="for">{{ config.extra.brand.runs_on }}</p>
+  </div>
+  <form class="watch" aria-label="Try it: decide about a player">
+    <input type="radio" name="d" id="d-wait" checked><input type="radio" name="d" id="d-yes"><input type="radio" name="d" id="d-no"><input type="radio" name="d" id="d-never">
+    <div class="view">
+      <img class="closed" src="{{ data.home_picture('gate-closed')|url }}" width="1280" height="720" alt="A player stands in front of the closed gate of a castle">
+      <img class="opened" src="{{ data.home_picture('gate-open')|url }}" width="1280" height="720" alt="The gate is open and the player walks in">
+    </div>
+    <div class="line">
+      <p class="on-wait"><i class="gold">Alex_Builds wants to join the server.</i> <span><label for="d-yes" class="Approve">[Approve]</label> <label for="d-no" class="Deny">[Deny]</label> <label for="d-never" class="Block">[Block]</label></span></p>
+      <p class="on-yes">Request approved by you. <label for="d-wait" class="Undo">[Undo]</label></p>
+      <p class="on-no">Request denied by you. <label for="d-wait" class="Reopen">[Reopen]</label></p>
+      <p class="on-never">Request blocked by you. <label for="d-wait" class="Reopen">[Reopen]</label></p>
+    </div>
+    <div class="reads">
+      <h2>What Alex_Builds reads</h2>
+      <p class="on-wait">{{ data.say('reject.unknown') }}</p>
+      <p class="on-yes">Nothing. The next try works, and Alex_Builds is on the normal whitelist of the game.</p>
+      <p class="on-no">{{ data.say('reject.denied', '24h 0m') }}</p>
+      <p class="on-never">{{ data.say('reject.blocked') }}</p>
+    </div>
+  </form>
+</section>
+{% endblock %}
